@@ -179,7 +179,16 @@ try {
     check('and Columns is marked as a filter that is on', (await page.locator('.filterbar .column-ticks.narrowed').count()) === 1);
     await page.reload(); await page.waitForSelector('.column');
     check('a reload keeps the milestone and the hidden level', (await page.inputValue(picker)) === value && !(await shown('Low')), [await page.inputValue(picker), await heads()]);
-    await menu('Columns'); await page.click('.menu-actions button:has-text("All")'); await page.keyboard.press('Escape');
+    if (await page.locator('.column:first-child .card').count()) {
+      // 4 is Low: a card sent to a column that is hidden brings the column back.
+      await page.click('.column:first-child .card >> nth=0'); await settle();
+      await page.keyboard.press('4'); await settle();
+      check('a card sent to a hidden column shows the column', (await shown('Low')) && (await query()).hide === '', await query());
+      await page.keyboard.press('z'); await settle();
+    } else {
+      note('show a hidden column', 'nothing without a priority on that milestone; skipped');
+      await menu('Columns'); await page.click('.menu-actions button:has-text("All")'); await page.keyboard.press('Escape');
+    }
     await page.click('.segmented button:has-text("Milestone")');
     await page.selectOption(picker, ''); await settle();
     check('all milestones brings the ticked columns back', JSON.stringify(await heads()) === JSON.stringify(all), await heads());

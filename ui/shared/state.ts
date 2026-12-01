@@ -341,6 +341,11 @@ async function submit(moves: Move[], undoable = true, advance = true): Promise<b
   try {
     const made = await api.act(moves);
     made.forEach(applyAction);
+    // A card put in a column that is unticked shows the column: the move says it is wanted.
+    for (const m of moves) {
+      const card = m.kind === dimension.value ? cards.value.get(m.issue) : undefined;
+      if (card && !columnShown(currentColumn(card))) toggleColumn(currentColumn(card));
+    }
     if (undoable) remember(made);
     if (readOnly.value && made.length && !warned) {
       warned = true;

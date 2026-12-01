@@ -953,11 +953,12 @@ function onKey(e: KeyboardEvent) {
   else if (key === 'v') cycleDimension();
   else if (key === '0') place(targets(), NONE);
   else if (/^[1-9]$/.test(key)) {
-    // In the priority and effort views a key is a level, the same on both (`keyedOptions`), and
-    // does nothing while that level's column is hidden; in the milestone view it is a position.
+    // In the priority and effort views a key is a level, the same on both (`keyedOptions`),
+    // whether or not its column is on show (the move shows it); in the milestone view it is a
+    // position.
     const kind = dimension.value;
     const to = kind === 'milestone' ? visibleColumns.value[Number(key) - 1] : optionForKey(kind, Number(key), layout.value.mapping);
-    if (to !== undefined && visibleColumns.value.includes(to)) place(targets(), to);
+    if (to !== undefined) place(targets(), to);
   }
   else return;
   e.preventDefault();

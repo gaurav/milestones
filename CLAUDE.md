@@ -366,7 +366,7 @@ the constants — the board has its own fetch (`board/data.py`), because a card 
   both only decide which *columns are drawn* (`columnShown`, `visibleColumns`), and a card in an
   undrawn column is still in `grouped`. The ticks are not also the scope, because narrowing
   to one milestone would then mean unticking every other one.
-  Don't name a class `columns`: that is the
+  `submit` ticks a column that a move puts a card in. Don't name a class `columns`: that is the
   board's row of columns, with `overflow-x: auto`, and a menu inside one is clipped.
 - The page's layout (view, grouping, picked milestone, ticked columns) is saved through `POST /api/v1/view` into
   the state file, not `localStorage`: a run can land on another port (8377 taken), which a
