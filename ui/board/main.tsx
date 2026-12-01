@@ -147,15 +147,24 @@ function DueDate({ id }: { id: number }) {
   if (!milestone) return null;
   if (editing) {
     return (
-      <input
-        type="date"
-        class="due-input"
-        value={milestone.due ?? ''}
-        ref={focusOnMount}
-        onBlur={() => setEditing(false)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); e.stopPropagation(); }}
-        onChange={(e) => { fixMilestone(id, { due: (e.target as HTMLInputElement).value || null }); setEditing(false); }}
-      />
+      <>
+        <input
+          type="date"
+          class="due-input"
+          value={milestone.due ?? ''}
+          ref={focusOnMount}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); e.stopPropagation(); }}
+          onChange={(e) => { fixMilestone(id, { due: (e.target as HTMLInputElement).value || null }); setEditing(false); }}
+        />
+        {/* On mousedown, with the default prevented: a click would blur the field first, and
+            the blur closes it, taking this button with it. en-CA spells a date YYYY-MM-DD. */}
+        <button class="due-today" onMouseDown={(e) => {
+          e.preventDefault();
+          fixMilestone(id, { due: new Date().toLocaleDateString('en-CA') });
+          setEditing(false);
+        }}>Today</button>
+      </>
     );
   }
   const overdue = milestone.due !== null && milestone.due < new Date().toISOString().slice(0, 10);

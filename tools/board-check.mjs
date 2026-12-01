@@ -216,6 +216,19 @@ try {
       (await heads()).length === before.length && (await heads()).some((h) => h.includes(first)), first);
   }
 
+  // --- The due date's field has a Today button, which a click reaches before the field's blur.
+  {
+    await page.locator('.column-sub .due').first().click();
+    check('the due date field has a Today button', (await page.locator('.due-today').count()) === 1);
+    const asked = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/milestones/'));
+    await page.click('.due-today');
+    const body = (await asked).postDataJSON();
+    check('Today sends today, as the browser counts it',
+      body.due === await page.evaluate(() => new Date().toLocaleDateString('en-CA')) && /^\d{4}-\d\d-\d\d$/.test(body.due), body);
+    await settle();
+    check('and closes the field', (await page.locator('.due-input').count()) === 0);
+  }
+
   // --- A milestone's title renames it on a click; the ↗ beside it is what opens GitHub.
   check('every milestone column has a ↗ to GitHub',
     (await page.locator('.column-title .out').count()) === (await page.locator('.column-title .name').count()));
