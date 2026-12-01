@@ -105,6 +105,19 @@ try {
   await page.waitForFunction(() => document.querySelector('header .refresh')?.textContent === 'Refresh', null, { timeout: 120000 });
   check('and fills in to every card', (await page.locator('.card').count()) > 0);
 
+  // --- The tab's icon counts the board's open pull requests, or its issues if it has none.
+  const iconText = (href) => /<text[^>]*>([^<]*)<\/text>/.exec(decodeURIComponent(href ?? ''))?.[1];
+  {
+    const want = await page.evaluate(async () => {
+      const b = await (await fetch(`/api/v1/repos${location.pathname.slice(2)}board`,
+        { headers: { 'X-Milestones-Token': location.hash.slice(3) } })).json();
+      const prs = b.cards.filter((c) => c.kind === 'pr').length;
+      return String(prs || b.cards.length);
+    });
+    const got = iconText(await page.getAttribute('link[rel="icon"]', 'href'));
+    check("the tab's icon counts the board's pull requests, or its issues", got === want, { got, want });
+  }
+
   // --- The URL follows the view, and a reload reads it back.
   check('the token stays in the fragment', (await page.evaluate(() => location.hash)).startsWith('#t='));
 
@@ -361,6 +374,7 @@ try {
   check("the board's link home carries the token", (await page.getAttribute('.toolbar a.home', 'href')) === `/${token}`);
   await page.click('.toolbar a.home');
   await page.waitForSelector('table.milestones');
+  check('home has the icon too', iconText(await page.getAttribute('link[rel="icon"]', 'href')) === '12');
   // The app may have read the overview already, while the board was being driven: then there
   // is no kept copy left to see, and that is said rather than failed.
   if (await page.locator(`a.title:text-is("${KEPT}")`).count()) {

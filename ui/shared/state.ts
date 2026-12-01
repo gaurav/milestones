@@ -1,6 +1,7 @@
 // The board's state and everything a view may do to it. Views read the signals and call the
 // functions; nothing else talks to the API.
 import { computed, effect, signal } from '@preact/signals';
+import { setIcon } from './icon.ts';
 import { Api, parseLocation, repoFromPath } from './api.ts';
 import type { Action, BoardData, Card, CardsPage, Filling, Gap, Kind, Milestone, Move, PlanInfo, Suggestion, Value } from './api.ts';
 import {
@@ -461,3 +462,14 @@ export function step(dx: number, dy: number) {
     if (next.length) { focused.value = next[Math.min(row, next.length - 1)]!.number; return; }
   }
 }
+
+// The tab's icon counts the board's open pull requests, or its open issues if it has none, so
+// each repo's tab looks different. Issues are read first, so a repo with pull requests shows
+// its issues' count until they arrive.
+effect(() => {
+  if (!board.value) return;
+  const all = [...cards.value.values()];
+  const prs = all.filter((c) => c.kind === 'pr').length;
+  const n = prs || all.length;
+  setIcon(n > 999 ? '1k+' : String(n));
+});

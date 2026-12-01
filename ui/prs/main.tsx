@@ -2,6 +2,7 @@
 // no milestone yet, then the rest by whether the repo is tracked, untracked or ignored. What
 // `prs` printed; each row opens its repo's board at that pull request, tracked or not.
 import { render } from 'preact';
+import { setIcon } from '../shared/icon.ts';
 import { computed, signal } from '@preact/signals';
 import { boardPath } from '../shared/api.ts';
 import { PR_FLAGS, prsQuery } from '../shared/app.ts';
@@ -97,4 +98,5 @@ function Prs() {
   );
 }
 
+setIcon('12');
 render(<Prs />, document.getElementById('app')!);
