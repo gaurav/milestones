@@ -15,7 +15,7 @@ import {
   actions, board, cards, filling, gaps, reading, token, change, columnTitle, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
   planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, setDue, shown, start, step,
-  targets, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, visibleColumns,
+  targets, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
 } from '../shared/state.ts';
 
 const DRAG = 'application/x-milestones-cards';
@@ -820,6 +820,8 @@ function Toolbar() {
         {unsaved.length > 0 && <span class={`chip ${unsaved.some((a) => a.status === 'failed') ? 'failed' : 'saving'}`}>
           {unsaved.filter((a) => a.status === 'failed').length ? `${unsaved.filter((a) => a.status === 'failed').length} not saved` : `saving ${unsaved.length}…`}
         </span>}
+        <button class="undo" disabled={!undoStack.value.length} onClick={undo}
+          title={undoStack.value.length ? `Undo: ${undoStack.value.at(-1)!.what} (z, or ⌘Z)` : 'Nothing to undo'}>↶ Undo</button>
         <button class={openSuggestions.value.length ? 'has-suggestions' : ''} onClick={() => { trayOpen.value = !trayOpen.value; }} title="What the board's rules and your agents propose (s)">
           Suggestions ({openSuggestions.value.length})
         </button>
@@ -835,7 +837,7 @@ function Toolbar() {
             <div>priority: <kbd>1</kbd>–<kbd>4</kbd> urgent, high, medium, low; effort: <kbd>1</kbd>–<kbd>5</kbd> XL to XS</div>
             <div><kbd>t</kbd> retitle <kbd>c</kbd> comment <kbd>x</kbd> close or reopen</div>
             <div><kbd>a</kbd> ask a coding agent <kbd>s</kbd> suggestions</div><div><kbd>i</kbd> show or collapse the card panel (or double-click a card)</div>
-            <div><kbd>z</kbd> undo</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
+            <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
             <div>Drag a card, or a selection, onto a column.</div>
           </div>
         </Menu>
@@ -899,9 +901,16 @@ function PlanBanner() {
 function onKey(e: KeyboardEvent) {
   // An open menu has the keyboard: j or 1 behind it would move a card nobody is looking at.
   // Not the list of keys, though, which is there to be read while trying them.
-  if (e.metaKey || e.ctrlKey || e.altKey || modal.value || (openMenu.value && openMenu.value !== 'keys')) return;
+  if (modal.value || (openMenu.value && openMenu.value !== 'keys')) return;
+  // A field keeps its keys, ⌘Z included: there it is the browser's own undo of the typing.
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key;
   if (key === 'j' || key === 'ArrowDown') step(0, 1);
   else if (key === 'k' || key === 'ArrowUp') step(0, -1);

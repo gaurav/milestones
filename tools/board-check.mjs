@@ -345,8 +345,8 @@ try {
     await page.keyboard.press('Escape'); await settle();
     check('Escape closes a dialog opened by a click', (await page.locator('.overlay').count()) === 0);
     await page.keyboard.press('z'); await settle();
-    await page.click('.detail-strip .open'); await settle();
     check('z undoes the change', JSON.stringify(await places()) === JSON.stringify(was), await places());
+    check('and opens the panel on the card it put back', (await page.locator('.detail').count()) === 1);
 
     // Effort's number keys run down its list: 1 is XL, 3 is M.
     await page.keyboard.press('e'); await settle();
@@ -356,6 +356,16 @@ try {
     check('3 sets M effort', (await places()).some((p) => /effort M/.test(p)), await places());
     await page.keyboard.press('z'); await settle();
     check('and z takes it off again', JSON.stringify(await places()) === JSON.stringify(was), await places());
+
+    // The Undo button says what it would undo; ⌘Z (Ctrl+Z off a Mac) does what z does.
+    const card = await focusedCard();
+    await page.keyboard.press('e'); await settle(); await page.keyboard.press('3'); await settle();
+    const undoTitle = await page.getAttribute('.toolbar .undo', 'title');
+    check('the Undo button names what it would undo', /^Undo: #\d+: .*Effort: M/.test(undoTitle), undoTitle);
+    await page.keyboard.press('ControlOrMeta+z'); await settle();
+    check('⌘Z undoes it too', JSON.stringify(await places()) === JSON.stringify(was), await places());
+    check('and leaves that card focused', (await focusedCard()) === card, await focusedCard());
+    check('and the toast says what was undone', /^Undone: /.test(await page.textContent('.toast').catch(() => '')), await page.textContent('.toast').catch(() => null));
   } else {
     note('card panel buttons', 'not in this build; skipped');
   }

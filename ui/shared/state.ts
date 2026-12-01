@@ -6,7 +6,7 @@ import { Api, parseLocation, repoFromPath } from './api.ts';
 import type { Action, BoardData, Card, CardsPage, Filling, Gap, Kind, Milestone, Move, PlanInfo, Suggestion, Value } from './api.ts';
 import {
   DIMENSIONS, NONE, PLAIN_MAPPING, allColumns, columnFor, columnLabel, dimColumns, filtersFrom, group, initialView,
-  focusAfter, latestAction, nextFocus, noFilters, unsettled, viewQuery, withValue,
+  describe, focusAfter, latestAction, nextFocus, noFilters, unsettled, viewQuery, withValue,
 } from './logic.ts';
 import type { ColumnId, DimKind, Filters, Layout } from './logic.ts';
 
@@ -50,8 +50,9 @@ export const detailOpen = signal(true);
 export const planInfo = signal<PlanInfo>({ path: null, count: 0 });
 /** Whether the read-only notice has been given: once is enough to say it. */
 let warned = false;
-/** Batches of changes made here, newest last, for `z`. Each entry is one card's way back. */
-const undoStack: { issue: number; kind: Kind; previous: Value }[][] = [];
+/** Batches of changes made here, newest last, for undo: what the batch did, in words, and
+ *  each card's way back. A signal, so the Undo button can say what it would undo. */
+export const undoStack = signal<{ what: string; back: { issue: number; kind: Kind; previous: Value }[] }[]>([]);
 
 export const layout = computed<Layout>(() => ({
   kind: dimension.value,
@@ -292,8 +293,13 @@ export function targets(of: number | null = focused.value): number[] {
 }
 
 function remember(made: Action[]) {
-  const back = made.filter((a) => a.kind !== 'comment').map((a) => ({ issue: a.issue, kind: a.kind, previous: a.previous }));
-  if (back.length) undoStack.push(back);
+  const kept = made.filter((a) => a.kind !== 'comment');
+  if (!kept.length) return;
+  const first = kept[0]!;
+  const what = kept.length === 1
+    ? `#${first.issue}: ${describe(first.kind, first.value, milestones.value)}`
+    : `${kept.length} changes, to ${[...new Set(kept.map((a) => `#${a.issue}`))].join(', ')}`;
+  undoStack.value = [...undoStack.value, { what, back: kept.map((a) => ({ issue: a.issue, kind: a.kind, previous: a.previous })) }];
 }
 
 /** Send changes to the server, which applies them and queues the writes; show the result. */
@@ -356,10 +362,18 @@ export async function change(issues: number[], kind: Kind, value: Move['value'])
 /** Undo the last batch of changes made here. Undo is a change like any other, so it is
  *  written to GitHub too. */
 export async function undo() {
-  const batch = undoStack.pop();
+  const batch = undoStack.value.at(-1);
   if (!batch) { say('Nothing to undo.'); return; }
-  await submit(batch.map((b) => ({ issue: b.issue, kind: b.kind, value: b.previous })).reverse(), false, false);
-  focused.value = batch[0]!.issue;
+  undoStack.value = undoStack.value.slice(0, -1);
+  const ok = await submit(batch.back.map((b) => ({ issue: b.issue, kind: b.kind, value: b.previous })).reverse(), false, false);
+  if (!ok) { undoStack.value = [...undoStack.value, batch]; return; }
+  // Show the card it put back, in the panel, where it can be looked at.
+  const issue = batch.back[0]!.issue;
+  focused.value = issue;
+  trayOpen.value = false;
+  detailOpen.value = true;
+  const inView = visibleColumns.value.some((id) => grouped.value.get(id)?.some((c) => c.number === issue));
+  say(`Undone: ${batch.what}${inView ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
 }
 
 export async function resolve(ids: number[], decision: 'accept' | 'reject') {
