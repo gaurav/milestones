@@ -2,6 +2,7 @@
 // of them and the fix for it, and how much in each repo is on no milestone. What `status` and
 // `check` printed, with `check -i`'s fixes as buttons.
 import { render } from 'preact';
+import { setIcon } from '../shared/icon.ts';
 import { useState } from 'preact/hooks';
 import { computed, signal } from '@preact/signals';
 import { boardPath } from '../shared/api.ts';
@@ -294,4 +295,5 @@ function Home() {
   );
 }
 
+setIcon('12');
 render(<Home />, document.getElementById('app')!);
