@@ -13,7 +13,7 @@ import {
 } from '../shared/logic.ts';
 import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
-  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
+  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped, inView,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
   pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, newMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
@@ -224,7 +224,12 @@ function Column({ id, index }: { id: ColumnId; index: number }) {
       onDrop={(e) => {
         setOver(false);
         const dragged = e.dataTransfer?.getData(DRAG);
-        if (dragged) { e.preventDefault(); place(JSON.parse(dragged), id); }
+        if (!dragged) return;
+        e.preventDefault();
+        // A drag leaves the card it moved focused, wherever the sort put it, rather than walking
+        // on to the next as a key does: it is slow and deliberate, and the card is easily lost.
+        const issues: number[] = JSON.parse(dragged);
+        place(issues, id).then(() => { if (inView(issues[0]!)) focused.value = issues[0]!; });
       }}
     >
       <header>
@@ -912,7 +917,7 @@ function Toolbar() {
             <div><kbd>t</kbd> retitle <kbd>c</kbd> comment <kbd>x</kbd> close or reopen</div>
             <div><kbd>a</kbd> ask a coding agent <kbd>s</kbd> suggestions</div><div><kbd>i</kbd> show or collapse the card panel (or double-click a card)</div>
             <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
-            <div>Drag a card, or a selection, onto a column.</div>
+            <div>Drag a card, or a selection, onto a column; it stays focused.</div>
           </div>
         </Menu>
       </div>

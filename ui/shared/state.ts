@@ -406,8 +406,12 @@ export async function undo() {
   focused.value = issue;
   trayOpen.value = false;
   detailOpen.value = true;
-  const inView = visibleColumns.value.some((id) => grouped.value.get(id)?.some((c) => c.number === issue));
-  say(`Undone: ${batch.what}${inView ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
+  say(`Undone: ${batch.what}${inView(issue) ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
+}
+
+/** Whether a card is on show: in a shown column, and not hidden by a filter. */
+export function inView(issue: number): boolean {
+  return visibleColumns.value.some((id) => grouped.value.get(id)?.some((c) => c.number === issue));
 }
 
 export async function resolve(ids: number[], decision: 'accept' | 'reject') {

@@ -416,6 +416,18 @@ try {
     }
   }
 
+  // --- A drop leaves the dragged card focused, where a key would walk on to the next.
+  if ((await page.locator('.column').count()) >= 2 && (await page.locator('.column:first-child .card').count()) >= 2) {
+    const card = page.locator('.column:first-child .card').first();
+    const number = (await card.locator('.card-facts a').textContent()).trim();
+    await card.click(); await settle();
+    await card.dragTo(page.locator('.column:nth-child(2)')); await settle();
+    check('a dragged card stays focused after the drop', (await focusedCard())?.trim() === number, [number, await focusedCard()]);
+    await page.keyboard.press('z'); await settle();
+  } else {
+    note('drag keeps focus', 'fewer than two columns, or a short first column; skipped');
+  }
+
   // --- The card panel's buttons, where this build has them.
   if (await page.locator('.places .place').count()) {
     const places = () => page.$$eval('.places .place, .detail-strip .place', (e) => e.map((x) => x.textContent));
