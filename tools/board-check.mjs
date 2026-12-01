@@ -200,6 +200,9 @@ try {
   check("a column's × is on its title line",
     (await page.locator('.column-title .hide').count()) > 0 && (await page.locator('.column-sub .hide').count()) === 0);
 
+  const repoLink = await page.locator('.toolbar .repo .out').getAttribute('href');
+  check("the repo's name has a ↗ to it on GitHub", /^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repoLink ?? ''), repoLink);
+
   // --- A milestone's title renames it on a click; the ↗ beside it is what opens GitHub.
   check('every milestone column has a ↗ to GitHub',
     (await page.locator('.column-title .out').count()) === (await page.locator('.column-title .name').count()));

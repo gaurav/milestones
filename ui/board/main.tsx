@@ -876,7 +876,10 @@ function Toolbar() {
   return (
     <header class="toolbar">
       <a class="home" href={pageLink('/', token)} title="Every tracked repo's milestones">‹ milestones</a>
-      <strong>{board.value?.repo}</strong>
+      <span class="repo">
+        <strong>{board.value?.repo}</strong>
+        {board.value && <a class="out" href={`https://github.com/${board.value.repo}`} target="_blank" rel="noreferrer" title="This repo on GitHub">↗</a>}
+      </span>
       <ViewControls />
       <div class="toolbar-end">
         {selected.value.size > 0 && <span class="chip">{selected.value.size} selected</span>}

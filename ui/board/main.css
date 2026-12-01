@@ -10,6 +10,8 @@ html, body, #app { height: 100%; }
 /* The milestone the board is about: room for a title, and the accent while one is picked. */
 .toolbar > select.milestone { max-width: 16em; }
 .toolbar > select.filtering { border-color: var(--accent); }
+.toolbar .repo { white-space: nowrap; }
+.toolbar .repo .out { margin-left: 0.25rem; color: var(--muted); text-decoration: none; }
 .toolbar label { white-space: nowrap; }
 /* As wide as its longer label, so "Reading…" doesn't move where the bar wraps. */
 .toolbar .refresh { min-width: 5.75em; }
