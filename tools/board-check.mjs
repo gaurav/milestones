@@ -500,6 +500,18 @@ try {
     await page.keyboard.press('Escape'); await settle();
     check('and Escape closes it', (await page.locator('.overlay').count()) === 0);
   }
+  // A milestone's ✎ renames it in the same dialog a rename finding opens; a bucket has none.
+  check('no bucket has a ✎', (await page.locator('tr.bucket button.rename').count()) === 0);
+  const pencil = page.locator('table.milestones button.rename:not([disabled])').first();
+  if (await pencil.count()) {
+    const name = await pencil.locator('xpath=preceding-sibling::a[1]').textContent();
+    await pencil.click(); await page.waitForTimeout(200);
+    check("a milestone's ✎ opens the rename dialog, holding its title",
+      /^Rename /.test(await page.textContent('.picker-head')) && (await page.inputValue('.overlay input')) === name, name);
+    await page.keyboard.press('Escape'); await settle();
+  } else {
+    check("a milestone's ✎ opens the rename dialog, holding its title", true, 'skipped: no milestone here but buckets');
+  }
   await shot('home');
   await page.click('header.top nav a:text-is("My pull requests")');
   await page.waitForSelector('table.prs, p.fatal');

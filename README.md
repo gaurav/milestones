@@ -151,7 +151,8 @@ what to run.
 
 **The home page** lists every open milestone of the tracked repos by due date, overdue first,
 then the standing buckets, with open and closed counts, open pull requests and how far along
-each is. A repo's name opens its board; a milestone's title opens the board on that milestone.
+each is. A repo's name opens its board; a milestone's title opens the board on that milestone, and the
+✎ beside it renames it (a standing bucket has none: it keeps its name).
 Below that, **To triage** counts what is on no milestone, or parked on Needs triage, in each
 repo, and **To fix** lists what is wrong with a milestone, grouped by the fix:
 
