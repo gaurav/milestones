@@ -116,7 +116,7 @@ has are exactly the ones a rename would 422 on. An optional bucket (`OPTIONAL_BU
 A closed standing bucket is invisible to the home page and to the `triage` menu, so nothing here
 may close or delete one. That invariant is enforced in five places: `setup` reopens;
 `core.rollover_plan` refuses both a closed destination and a closing rollover of a bucket;
-`server.checked_fix` refuses to close one and `server.checked_delete` to delete one; and
+`server.checked_fix` refuses to close or rename one (a renamed bucket is no longer a bucket) and `server.checked_delete` to delete one; and
 `milestone_problems` returns early for a bucket, so no `done`, `empty`, `rename` or `undated`
 finding is ever raised against one and the home page never offers those fixes. Add the guard
 when you add a path that could close a milestone. A closed milestone of any kind with work still
