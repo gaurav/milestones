@@ -44,7 +44,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .column.closed { opacity: 0.85; border-style: dashed; }
 .column > header { padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--line); }
 .column-title { font-weight: 600; font-size: 1.0625rem; display: flex; gap: 0.375rem; align-items: center; }
-.column-title a { color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column-title .name { color: inherit; font: inherit; border: none; background: none; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column-title button.name:hover { text-decoration: underline dotted; }
+.column-title .out { flex: none; color: var(--muted); font-weight: 400; text-decoration: none; }
+.column-title .title-input { flex: 1; min-width: 0; font: inherit; padding: 0 0.25rem; }
 .column-sub { display: flex; gap: 0.625rem; align-items: center; color: var(--muted); font-size: 0.875rem; margin-top: 0.125rem; }
 .column-title .hide { flex: none; margin-left: auto; border: none; background: none; color: var(--muted); font-weight: 400; font-size: 1.25rem; line-height: 1; padding: 0 0.25rem; }
 .column-title .hide:hover { color: var(--ink); }

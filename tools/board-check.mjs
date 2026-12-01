@@ -200,6 +200,21 @@ try {
   check("a column's × is on its title line",
     (await page.locator('.column-title .hide').count()) > 0 && (await page.locator('.column-sub .hide').count()) === 0);
 
+  // --- A milestone's title renames it on a click; the ↗ beside it is what opens GitHub.
+  check('every milestone column has a ↗ to GitHub',
+    (await page.locator('.column-title .out').count()) === (await page.locator('.column-title .name').count()));
+  const renamable = page.locator('.column-title button.name').first();
+  if (await renamable.count()) {
+    const name = await renamable.textContent();
+    await renamable.click();
+    check('a click on a title opens a field holding it',
+      (await page.locator('.column-title .title-input').inputValue()) === name, name);
+    await page.waitForTimeout(50); await page.keyboard.press('Escape');
+    check('Escape closes the field', (await page.locator('.column-title .title-input').count()) === 0);
+  } else {
+    check('a click on a title opens a field holding it', true, 'skipped: every column is a bucket');
+  }
+
   // --- Filters ride in the URL too.
   await page.fill('#search', 'the'); await page.keyboard.press('Enter');
   await page.selectOption('.filterbar select >> nth=0', 'issue');

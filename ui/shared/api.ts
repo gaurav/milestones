@@ -214,8 +214,8 @@ export class Api {
   async ensureMilestone(title: string, reopen = false): Promise<Milestone> {
     return (await this.call<{ milestone: Milestone }>('POST', '/milestones', { title, reopen })).milestone;
   }
-  async setDue(number: number, due: string | null): Promise<Milestone> {
-    return (await this.call<{ milestone: Milestone }>('PATCH', `/milestones/${number}`, { due })).milestone;
+  async fixMilestone(number: number, change: { title?: string; due?: string | null }): Promise<Milestone> {
+    return (await this.call<{ milestone: Milestone }>('PATCH', `/milestones/${number}`, change)).milestone;
   }
   reviewPlan(): Promise<{ suggestions: Suggestion[]; dropped: number }> { return this.call('POST', '/plan/review'); }
   discardPlan(): Promise<unknown> { return this.call('POST', '/plan/discard'); }

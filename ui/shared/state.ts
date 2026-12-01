@@ -470,9 +470,9 @@ export async function moveToTitle(issues: number[], title: string) {
   }
 }
 
-export async function setDue(number: number, due: string | null) {
+export async function fixMilestone(number: number, change: { title?: string; due?: string | null }) {
   try {
-    const milestone = await api.setDue(number, due);
+    const milestone = await api.fixMilestone(number, change);
     milestones.value = new Map(milestones.value).set(milestone.number, milestone);
   } catch (error) {
     say((error as Error).message);

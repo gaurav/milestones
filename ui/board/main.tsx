@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { pageLink } from '../shared/api.ts';
 import { SearchBox } from '../shared/search.tsx';
-import type { Action, Card as CardData, Kind, PrRef, Suggestion } from '../shared/api.ts';
+import type { Action, Card as CardData, Kind, Milestone, PrRef, Suggestion } from '../shared/api.ts';
 import {
   DIMENSIONS, FIELD_OF, NONE, age, askPrompt, cardStatus, cardValue, describe, effectiveValue, inkOn, isValueLabel,
   estimatedEffort, keyedOptions, noFilters, optionForKey, pickerMatches, priorityOf, sections, shownByLayout,
@@ -15,7 +15,7 @@ import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
   actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
-  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, setDue, start, step,
+  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
 } from '../shared/state.ts';
 
@@ -154,7 +154,7 @@ function DueDate({ id }: { id: number }) {
         ref={focusOnMount}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); e.stopPropagation(); }}
-        onChange={(e) => { setDue(id, (e.target as HTMLInputElement).value || null); setEditing(false); }}
+        onChange={(e) => { fixMilestone(id, { due: (e.target as HTMLInputElement).value || null }); setEditing(false); }}
       />
     );
   }
@@ -163,6 +163,39 @@ function DueDate({ id }: { id: number }) {
     <button class={`due${overdue ? ' overdue' : ''}`} title="Change the due date" onClick={() => setEditing(true)}>
       {milestone.due ? `due ${milestone.due}` : 'no date'}
     </button>
+  );
+}
+
+/** A milestone's title, which a click turns into a field to rename it; the ↗ beside it is what
+ *  opens it on GitHub. A standing bucket keeps its name, as the server insists. */
+function MilestoneTitle({ milestone }: { milestone: Milestone }) {
+  const [editing, setEditing] = useState(false);
+  const bucket = board.value?.buckets.includes(milestone.title);
+  if (editing) {
+    return (
+      <input
+        class="title-input"
+        defaultValue={milestone.title}
+        ref={focusOnMount}
+        onBlur={() => setEditing(false)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') setEditing(false);
+          if (e.key !== 'Enter') return;
+          const title = (e.target as HTMLInputElement).value.trim();
+          if (title && title !== milestone.title) fixMilestone(milestone.number, { title });
+          setEditing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      {bucket
+        ? <span class="name" title={milestone.title}>{milestone.title}</span>
+        : <button class="name" title="Rename this milestone" onClick={() => setEditing(true)}>{milestone.title}</button>}
+      <a class="out" href={milestone.url} target="_blank" rel="noreferrer" title="This milestone on GitHub">↗</a>
+    </>
   );
 }
 
@@ -188,7 +221,7 @@ function Column({ id, index }: { id: ColumnId; index: number }) {
       <header>
         <div class="column-title">
           {index < 9 && <kbd>{byMilestone ? index + 1 : index}</kbd>}
-          {milestone ? <a href={milestone.url} target="_blank" rel="noreferrer">{milestone.title}</a> : columnTitle(id)}
+          {milestone ? <MilestoneTitle milestone={milestone} /> : columnTitle(id)}
           {closed && <span class="chip closed">closed</span>}
           {/* On the title's line, not the one below: there it sat beside the due date and read
               as clearing the date. */}

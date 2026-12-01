@@ -363,8 +363,8 @@ def test_a_read_only_board_moves_cards_and_queues_nothing(monkeypatch):
     with pytest.raises(server.Refused, match="would create milestone 'New'") as refused:
         board.ensure_milestone("New")
     assert refused.value.status == 403
-    with pytest.raises(server.Refused, match="would set milestone 1's due date"):
-        board.set_due(1, "2026-12-24")
+    with pytest.raises(server.Refused, match="would set milestone '.*': due 2026-12-24"):
+        board.fix_milestone(1, {"due": "2026-12-24"})
 
 
 def test_ensure_milestone_never_makes_a_second_one_of_a_name(monkeypatch):
@@ -376,7 +376,9 @@ def test_ensure_milestone_never_makes_a_second_one_of_a_name(monkeypatch):
     with pytest.raises(server.Refused):
         board.ensure_milestone("  ")
     with pytest.raises(server.Refused, match="YYYY-MM-DD"):
-        board.set_due(1, "soon")
+        board.fix_milestone(1, {"due": "soon"})
+    with pytest.raises(server.Refused, match="already a closed milestone called 'Old'"):
+        board.fix_milestone(1, {"title": "old"})
 
 
 def test_closing_lines_say_what_never_reached_github():
@@ -877,13 +879,18 @@ def test_a_read_asked_for_while_one_is_under_way_is_followed_by_another():
     assert reads == [1, 2] and after["data"] == {"read": 2} and after["fresh"] is True
 
 
-def test_a_fix_from_the_home_page_never_closes_or_deletes_a_bucket():
+def test_a_fix_never_closes_renames_or_deletes_a_bucket():
     release = {"title": "v1.2", "open_issues": 0, "closed_issues": 0}
     bucket = {"title": "Needed soon", "open_issues": 0, "closed_issues": 0}
     assert server.checked_fix(release, {"state": "closed"}, DEFAULT_BUCKETS) == {"state": "closed"}
     assert server.checked_fix(bucket, {"state": "open"}, DEFAULT_BUCKETS) == {"state": "open"}
     with pytest.raises(server.Refused, match="standing bucket"):
         server.checked_fix(bucket, {"state": "closed"}, DEFAULT_BUCKETS)
+    with pytest.raises(server.Refused, match="standing bucket"):
+        server.checked_fix(bucket, {"title": "Soon"}, DEFAULT_BUCKETS)
+    assert server.checked_fix(bucket, {"title": "Needed soon "}, DEFAULT_BUCKETS) == {
+        "title": "Needed soon"}
+    assert server.checked_fix(release, {"title": "v1.3"}, DEFAULT_BUCKETS) == {"title": "v1.3"}
     with pytest.raises(server.Refused, match="standing bucket"):
         server.checked_delete(bucket, DEFAULT_BUCKETS)
     server.checked_delete(release, DEFAULT_BUCKETS)

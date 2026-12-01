@@ -899,18 +899,27 @@ class Board:
         return self._milestone_write(lambda: gh.api(
             f"repos/{self.repo}/milestones", method="POST", body={"title": title}))
 
-    def set_due(self, number: int, day: str | None) -> dict:
-        if number not in self.milestones:
+    def fix_milestone(self, number: int, change: dict) -> dict:
+        """Rename a milestone, or change its due date or state: what the column's header
+        does. Checked as the home page's fixes are, so a bucket is never closed or renamed."""
+        with self.lock:
+            milestone = self.milestones.get(number)
+        if milestone is None:
             raise Refused(404, f"no milestone number {number}")
-        if day is not None:
-            try:
-                time.strptime(day, "%Y-%m-%d")
-            except (TypeError, ValueError):
-                raise Refused(400, f"due must be YYYY-MM-DD or null, not {day!r}")
-        self._refuse_read_only(f"set milestone {number}'s due date to {day}")
-        return self._milestone_write(lambda: gh.api(
-            f"repos/{self.repo}/milestones/{number}", method="PATCH",
-            body={"due_on": data.due_instant(day)}))
+        body = checked_fix(milestone, change, self.buckets)
+        with self.lock:
+            # GitHub answers a clash with a bare 422; say which milestone has the name.
+            clash = next((m for n, m in self.milestones.items() if n != number
+                          and m["title"].lower() == body.get("title", "").lower()), None)
+        if clash:
+            raise Refused(409, f"there is already a{' closed' if clash['state'] == 'closed' else 'n open'} "
+                               f"milestone called '{clash['title']}'")
+        said = ", ".join(f"{k} {v}" for k, v in change.items())
+        self._refuse_read_only(f"set milestone '{milestone['title']}': {said}")
+        changed = self._milestone_write(lambda: gh.api(
+            f"repos/{self.repo}/milestones/{number}", method="PATCH", body=body))
+        say(f"{self.repo}: set milestone '{milestone['title']}': {said}")
+        return changed
 
 
 def state_dir(environ=None) -> Path:
@@ -1131,6 +1140,9 @@ def checked_fix(milestone: dict, change: dict, buckets: list[str]) -> dict:
         if not isinstance(change["title"], str) or not change["title"].strip():
             raise Refused(400, "a milestone needs a title")
         body["title"] = change["title"].strip()
+        if milestone["title"] in buckets and body["title"] != milestone["title"]:
+            raise Refused(409, f"'{milestone['title']}' is a standing bucket; renaming it "
+                               "would take it out of the buckets, as closing it would")
     if "due" in change:
         if change["due"] is not None:
             try:
@@ -1367,11 +1379,8 @@ def make_handler(app: App, token: str):
                     body.get("title"), bool(body.get("reopen")))})
             if (method == "PATCH" and len(rest) == 2 and rest[0] == "milestones"
                     and rest[1].isdigit()):
-                body = self._body()
-                if "due" not in body:
-                    raise Refused(400, "send {due: 'YYYY-MM-DD'} or {due: null}")
-                return self._json(200, {"milestone": board.set_due(int(rest[1]),
-                                                                    body["due"])})
+                return self._json(200, {"milestone": board.fix_milestone(int(rest[1]),
+                                                                          self._body())})
             if method == "POST" and rest == ["refresh"]:
                 # With {issues: [N, …]}, just those cards; otherwise the whole repo.
                 numbers = self._body().get("issues")
