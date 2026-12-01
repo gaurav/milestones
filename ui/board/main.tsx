@@ -15,7 +15,7 @@ import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
   actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
-  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, start, step,
+  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, newMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
 } from '../shared/state.ts';
 
@@ -1026,6 +1026,7 @@ function App() {
         <div class="columns">
           {visibleColumns.value.map((id, i) => <Column key={id} id={id} index={i} />)}
           {visibleColumns.value.length === 0 && <p class="empty">No columns shown. Pick some under Columns.</p>}
+          {dimension.value === 'milestone' && <button class="new-column" title="Make a new milestone and show it as a column" onClick={newMilestone}>+ New milestone</button>}
         </div>
         {trayOpen.value ? <Tray /> : detailOpen.value ? <Detail /> : <DetailStrip />}
       </main>

@@ -203,6 +203,19 @@ try {
   const repoLink = await page.locator('.toolbar .repo .out').getAttribute('href');
   check("the repo's name has a ↗ to it on GitHub", /^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repoLink ?? ''), repoLink);
 
+  // --- + New milestone, given the title of one that is open but hidden, shows it again
+  // without writing anything (so it passes on a read-only board).
+  {
+    const before = await heads();
+    const head = page.locator('.column-title', { has: page.locator('.name') }).first();
+    const first = await head.locator('.name').textContent();
+    await head.locator('.hide').click(); await settle();
+    page.once('dialog', (d) => d.accept(first));
+    await page.click('.new-column'); await settle();
+    check('+ New milestone with an existing title shows its column again',
+      (await heads()).length === before.length && (await heads()).some((h) => h.includes(first)), first);
+  }
+
   // --- A milestone's title renames it on a click; the ↗ beside it is what opens GitHub.
   check('every milestone column has a ↗ to GitHub',
     (await page.locator('.column-title .out').count()) === (await page.locator('.column-title .name').count()));

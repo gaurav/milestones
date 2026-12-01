@@ -449,12 +449,25 @@ export async function revert(id: number) {
 
 /** Move to a milestone by title, making it or (after asking) reopening it first. */
 export async function moveToTitle(issues: number[], title: string) {
+  const milestone = await openMilestone(title, `move ${issues.length === 1 ? 'this' : `these ${issues.length}`} there`);
+  if (milestone) await move(issues, milestone.number);
+}
+
+/** Ask for a title and show that milestone's column, making it or (after asking) reopening it. */
+export async function newMilestone() {
+  const title = prompt('New milestone:')?.trim();
+  if (title) await openMilestone(title, 'show it', false);
+}
+
+/** The open milestone of that title, shown as a column: made if there is none (after asking,
+ *  unless `ask` is false), reopened if it is closed (always after asking). */
+async function openMilestone(title: string, then: string, ask = true): Promise<Milestone | undefined> {
   const existing = [...milestones.value.values()].find((m) => m.title.toLowerCase() === title.toLowerCase());
   let reopen = false;
   if (existing?.state === 'closed') {
-    if (!confirm(`'${existing.title}' is closed. Reopen it and move ${issues.length === 1 ? 'this' : `these ${issues.length}`} there?`)) return;
+    if (!confirm(`'${existing.title}' is closed. Reopen it and ${then}?`)) return;
     reopen = true;
-  } else if (!existing && !confirm(`Create a new milestone called '${title}'?`)) {
+  } else if (!existing && ask && !confirm(`Create a new milestone called '${title}'?`)) {
     return;
   }
   try {
@@ -464,7 +477,7 @@ export async function moveToTitle(issues: number[], title: string) {
       board.value = { ...board.value, columns: [...board.value.columns, milestone.number] };
     }
     if (!shown.value.includes(milestone.number)) shown.value = [...shown.value, milestone.number];
-    await move(issues, milestone.number);
+    return milestone;
   } catch (error) {
     say((error as Error).message);
   }

@@ -41,6 +41,8 @@ html, body, #app { height: 100%; }
 
 main { flex: 1; display: flex; min-height: 0; }
 .columns { flex: 1; display: flex; gap: 0.75rem; padding: 0.75rem; overflow-x: auto; min-width: 0; }
+.new-column { flex: none; align-self: flex-start; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--muted); padding: 0.625rem 0.75rem; white-space: nowrap; }
+.new-column:hover { color: var(--ink); border-color: var(--muted); }
 .column { flex: 0 0 20rem; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 0; }
 .column.over { outline: 2px solid var(--accent); }
 .column.closed { opacity: 0.85; border-style: dashed; }

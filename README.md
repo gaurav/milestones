@@ -225,7 +225,7 @@ There are three ways to move a card, and they are the same write:
   than nine or you want a new one. It asks before reopening a closed milestone or creating one.
 
 Moving a pull request also moves the open issues it closes that nobody has placed yet, as the
-`triage` walk does. A column's title and due date are buttons: click the title to rename the milestone (a standing bucket keeps its name), and the date to change it. The ↗ beside the title opens the milestone on GitHub.
+`triage` walk does. A column's title and due date are buttons: click the title to rename the milestone (a standing bucket keeps its name), and the date to change it. The ↗ beside the title opens the milestone on GitHub. **+ New milestone**, after the last column, makes a milestone and shows it; given the title of one the repo already has, it shows that one instead, and asks before reopening a closed one.
 
 The same keys reach the rest of a card: `p` sets its priority and `e` its effort, `L` toggles
 labels, `t` retitles it, `c` comments, and `x` closes or reopens it. Priority and effort are
