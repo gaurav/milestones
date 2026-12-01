@@ -19,7 +19,7 @@ def issue_node(number, **extra):
     node = {
         "id": f"I_{number}", "number": number, "title": f"Issue {number}", "url": f"u/{number}",
         "bodyHTML": "<p>x</p>", "createdAt": "2026-01-01T00:00:00Z",
-        "updatedAt": "2026-02-01T00:00:00Z", "author": {"login": "a"},
+        "lastEditedAt": None, "author": {"login": "a"},
         "comments": {"totalCount": 2}, "assignees": {"nodes": [{"login": "g"}]},
         "labels": {"nodes": [{"name": "bug", "color": "ff0000"}]}, "milestone": None,
         "issueType": None, "parent": None, "subIssuesSummary": {"total": 0, "completed": 0},
@@ -28,6 +28,20 @@ def issue_node(number, **extra):
     }
     node.update(extra)
     return node
+
+
+def test_a_card_is_updated_by_an_edit_a_comment_a_review_or_a_push_and_nothing_else():
+    opened = issue_node(1)
+    assert data.activity(opened) == "2026-01-01T00:00:00Z"
+    edited = issue_node(1, lastEditedAt="2026-03-01T00:00:00Z",
+                        comments={"totalCount": 1, "nodes": [{"createdAt": "2026-04-01T00:00:00Z"}]})
+    assert data.activity(edited) == "2026-04-01T00:00:00Z"
+    pushed = issue_node(1, lastEditedAt="2026-03-01T00:00:00Z",
+                        reviews={"nodes": [{"submittedAt": "2026-02-01T00:00:00Z"}]},
+                        commits={"nodes": [{"commit": {"committedDate": "2026-05-01T00:00:00Z"}}]})
+    assert data.activity(pushed) == "2026-05-01T00:00:00Z"
+    # Labels, milestones and assignees move GitHub's updatedAt; nothing here reads it.
+    assert data.activity({**opened, "updatedAt": "2026-09-01T00:00:00Z"}) == "2026-01-01T00:00:00Z"
 
 
 def pr(number, repo="o/r"):

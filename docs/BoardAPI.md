@@ -46,7 +46,7 @@ to start a new one.
 | `kind` | `"issue"` or `"pr"` |
 | `milestone` | the milestone's number, or `null` |
 | `bodyHTML` | the description as GitHub renders it |
-| `created`, `updated`, `author`, `comments`, `assignees` | `author` is `null` for a deleted account |
+| `created`, `updated`, `author`, `comments`, `assignees` | `author` is `null` for a deleted account. `updated` is the latest of the body's last edit, the last comment and, for a pull request, its last review and last commit — or `created` — not GitHub's `updatedAt`, which a label, milestone or assignee change moves too |
 | `labels` | `[{name, color}]` |
 | `type`, `parent`, `subIssues`, `projects` | issues only: issue type name, `{number, title}`, `{total, completed}`, how many projects it is in |
 | `fields` | issues only: the organisation's issue fields by name, e.g. `{"Priority": "High"}` |

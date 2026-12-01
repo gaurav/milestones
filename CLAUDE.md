@@ -267,7 +267,9 @@ the constants — the board has its own fetch (`board/data.py`), because a card 
   type, and each value's `field` is a union too. `closedByPullRequestsReferences` misses a PR that
   mentions an issue without closing it; those come from `timelineItems(itemTypes:
   [CROSS_REFERENCED_EVENT])`. `projectItems { totalCount }` is readable without `read:project`;
-  a project's title and fields are not.
+  a project's title and fields are not. A card's `updated` is `data.activity`, not `updatedAt`
+  (which every label or milestone write moves); a commit's `pushedDate` is always null now, so
+  a push is read from the last commit's `committedDate`.
 - Taking an issue off its milestone is `PATCH` with `{"milestone": null}`, which needs
   `gh.api(body=...)` (`--input -`); `-F milestone=null` sends the string.
 - There is no browser tool in an agent session unless the Chrome extension is connected.
