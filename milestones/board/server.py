@@ -139,8 +139,8 @@ class Board:
         self.fields: dict = {}
         self.suggestions: dict[int, dict] = {}
         self.rejected: set[str] = set()
-        # How the board was last looked at: what the columns were, the grouping, and which
-        # milestones were ticked. The page's business; kept here because each run is on a new
+        # How the board was last looked at: what the columns were, the grouping, which
+        # columns were ticked, and the one milestone it was narrowed to. The page's business; kept here because each run is on a new
         # port, which a browser treats as a new site with empty storage.
         self.view: dict = {}
         self._restored: list[dict] = []
@@ -780,8 +780,22 @@ class Board:
         detail = view.get("detail", True)
         if not isinstance(detail, bool):
             raise Refused(400, "a view's detail is true (the card panel is open) or false")
+        picked = view.get("picked")
+        if picked is not None and (isinstance(picked, bool) or not isinstance(picked, int)):
+            raise Refused(400, "a view's picked is the number of the one milestone the board is "
+                               "narrowed to (0 for none), or null for all of them")
+        hidden = view.get("hidden", {})
+        if (not isinstance(hidden, dict)
+                or any(not isinstance(hidden.get(k, []), list)
+                       or any(v != 0 and not isinstance(v, str) or isinstance(v, bool)
+                              for v in hidden.get(k, []))
+                       for k in ("priority", "effort"))):
+            raise Refused(400, "a view's hidden is {priority: [...], effort: [...]}: the columns "
+                               "unticked in those views, by name (0 for the unset one)")
+        hidden = {k: hidden.get(k, []) for k in ("priority", "effort")}
         with self.lock:
-            self.view = {"by": by, "group": group, "shown": shown, "detail": detail}
+            self.view = {"by": by, "group": group, "shown": shown, "detail": detail,
+                         "picked": picked, "hidden": hidden}
             self._save_state()
             return self.view
 

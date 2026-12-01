@@ -1,6 +1,6 @@
 // Pure board logic: what a view needs to decide, with no DOM and no signals, so it can be
 // tested under `node --test` and reused by a view that looks nothing like the first.
-import type { Action, Card, Kind, Label, Milestone, Suggestion, Value } from './api.ts';
+import type { Action, Card, Kind, Label, Milestone, Suggestion, Value, View } from './api.ts';
 
 /** What the columns are: a milestone each, or one per priority, or one per effort. Each is
  *  an action kind, so putting a card in a column is the action `{kind, value}`. */
@@ -122,29 +122,47 @@ export function initialColumns(all: ColumnId[], milestones: Milestone[], from: s
   if (from.length === 0) return all;
   if (from.length === 1 && from[0] === '') return [];
   const wanted = new Set(from.map((t) => t.toLowerCase()));
-  const title = (id: ColumnId) => (id === NONE ? 'none' : milestones.find((m) => m.number === id)?.title ?? '');
-  const shown = all.filter((id) => wanted.has(title(id).toLowerCase()));
+  const shown = all.filter((id) => wanted.has(queryTitle(id, milestones).toLowerCase()));
   return shown.length ? shown : all;
 }
 
+/** A milestone column as a URL names it: by title, and `none` for no milestone. */
+const queryTitle = (id: ColumnId, milestones: Milestone[]) =>
+  (id === NONE ? 'none' : milestones.find((m) => m.number === id)?.title ?? '');
+
+/** The columns unticked in the priority and effort views, by view. */
+export interface Hidden { priority: ColumnId[]; effort: ColumnId[] }
+
 /** How the board opens: what the command line asked for, else how it was last left, else
  *  everything by milestone. A saved milestone that has since gone is dropped, and a saved
- *  selection with none left counts as no selection. */
+ *  selection with none left counts as no selection. `picked` is the one milestone the board
+ *  is narrowed to (null for all): the URL's `milestone` if it has one, even an empty one,
+ *  else the saved one. `hidden` is as saved, but for the view the URL opens on if it says
+ *  (`hide`, where `none` is the unset column). */
 export function initialView(
-  asked: { from: string[]; by: string; group: string[] },
-  saved: { by?: string; group?: string[]; shown?: number[]; detail?: boolean } | undefined,
+  asked: { from: string[]; by: string; group: string[]; milestone?: string | null; hide?: string[] | null },
+  saved: Partial<View> | undefined,
   all: ColumnId[],
   milestones: Milestone[],
-): { by: DimKind; group: DimKind[]; shown: ColumnId[]; detail: boolean } {
+): { by: DimKind; group: DimKind[]; shown: ColumnId[]; picked: ColumnId | null; hidden: Hidden; detail: boolean } {
   const kinds = DIMENSIONS.map((d) => d.kind as string);
   const kept = (saved?.shown ?? []).filter((id) => all.includes(id));
-  const by = [asked.by, saved?.by].find((k) => k && kinds.includes(k)) ?? 'milestone';
+  const by = ([asked.by, saved?.by].find((k) => k && kinds.includes(k)) ?? 'milestone') as DimKind;
   // Grouped by default: it costs nothing to read past, and `No grouping` is one click away.
   const group = asked.group.length ? asked.group : saved?.group ?? ['priority', 'effort'];
+  const named = asked.milestone?.toLowerCase();
+  const picked = named === undefined
+    ? (saved?.picked != null && all.includes(saved.picked) ? saved.picked : null)
+    : all.find((id) => named !== '' && queryTitle(id, milestones).toLowerCase() === named) ?? null;
+  const ids = (list: unknown): ColumnId[] => (Array.isArray(list) ? list.filter((v) => v === NONE || typeof v === 'string') : []);
+  const hidden: Hidden = { priority: ids(saved?.hidden?.priority), effort: ids(saved?.hidden?.effort) };
+  if (asked.hide && by !== 'milestone') hidden[by] = asked.hide.filter(Boolean).map((v) => (v === 'none' ? NONE : v));
   return {
-    by: by as DimKind,
+    by,
     group: group.filter((g) => kinds.includes(g)) as DimKind[],
     shown: asked.from.length || kept.length === 0 ? initialColumns(all, milestones, asked.from) : kept,
+    picked,
+    hidden,
     detail: saved?.detail !== false,
   };
 }
@@ -155,21 +173,29 @@ export function initialView(
  *  because a value left out falls back to the saved view, and the save may not have landed
  *  when the page reloads. `from` is left out when every milestone is ticked — the titles of
  *  all of them would make a very long URL — and is one empty value when none is; milestones
- *  are named by title, as `--from` names them, so two of one title come back together. The
+ *  are named by title, as `--from` names them, so two of one title come back together.
+ *  `milestone`, the one the board is narrowed to, is always written, empty for all of them,
+ *  and so is `hide` in the priority and effort views (once per hidden column, one empty value
+ *  for none), for the reason `by` is. The
  *  filters follow, each only while it is on: they are not saved with the view, so the URL is
  *  all that carries them across a reload, and a new run starts with none. */
 export function viewQuery(
-  view: { by: DimKind; group: DimKind[]; shown: ColumnId[] },
+  view: { by: DimKind; group: DimKind[]; shown: ColumnId[]; picked?: ColumnId | null; hidden?: Hidden },
   all: ColumnId[],
   milestones: Milestone[],
   f: Filters = noFilters,
 ): string {
   const params = new URLSearchParams({ by: view.by, group: view.group.join(',') || 'none' });
+  params.set('milestone', view.picked == null ? '' : queryTitle(view.picked, milestones));
+  if (view.by !== 'milestone') {
+    const hidden = view.hidden?.[view.by] ?? [];
+    for (const id of hidden.length ? hidden : ['']) params.append('hide', id === NONE ? 'none' : String(id));
+  }
   const shown = all.filter((id) => view.shown.includes(id));
   if (shown.length === 0 && all.length > 0) params.append('from', '');
   else if (shown.length < all.length) {
     for (const id of shown) {
-      const title = id === NONE ? 'none' : milestones.find((m) => m.number === id)?.title;
+      const title = queryTitle(id, milestones);
       if (title) params.append('from', title);
     }
   }
@@ -245,10 +271,9 @@ export function columnLabel(id: ColumnId, kind: DimKind, milestones: Milestone[]
   return id === NONE ? (kind === 'priority' ? 'No priority' : 'No effort') : String(id);
 }
 
-/** Whether a card belongs in a view at all. Sorting by priority or effort is done over the
- *  milestones in `scope` (null for all of them), pull requests included: both are labels. */
-export function inView(card: Card, layout: Layout, scope: Set<ColumnId> | null): boolean {
-  if (layout.kind === 'milestone') return true;
+/** Whether a card is on the board at all: on a milestone in `scope` (null for all of them),
+ *  whatever the columns are. */
+export function inView(card: Card, scope: Set<ColumnId> | null): boolean {
   return scope === null || scope.has(card.milestone ?? NONE);
 }
 
@@ -267,7 +292,7 @@ export function group(cards: Card[], f: Filters, layout: Layout, scope: Set<Colu
   const groups = new Map<ColumnId, Card[]>();
   const rank = new Map<number, number[]>();
   for (const card of cards) {
-    if (!inView(card, layout, scope) || !matches(card, f, layout.mapping)) continue;
+    if (!inView(card, scope) || !matches(card, f, layout.mapping)) continue;
     const id = columnFor(card, layout.kind, layout);
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id)!.push(card);

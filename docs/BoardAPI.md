@@ -21,7 +21,11 @@ to start a new one.
   the command line, and is only a hint about which columns to show first; `by` and `group` (from
   `--by` and `--group`) are hints of the same kind. The page rewrites the query string as the
   view changes (`viewQuery` in `ui/shared/logic.ts`), so that a reload opens the same columns.
-  One empty `from=` means no milestone is ticked. The page also keeps its filters there while
+  One empty `from=` means no milestone is ticked. `milestone=<title>` narrows the board to that
+  one milestone's cards in every view (`none` for the cards with no milestone; empty for all of
+  them), which is what a link from the home page asks for; `hide` repeats once per column
+  unticked in the priority or effort view the board opens on (`none` for the unset column, one
+  empty `hide=` for none hidden). The page also keeps its filters there while
   they are on — `q` (the search), `kind`, `label`, `priority`, `pr=1`, `nolabels=1`, `author` —
   and unlike the view they are saved nowhere else, so a new run starts with none. `card=<number>`
   asks for that issue's or pull request's card to be focused with its panel open; it is read
@@ -126,7 +130,7 @@ page as a `cards` event. Every endpoint works meanwhile, on the cards there are.
 | `POST …/suggestions/resolve` | Body `{ids: [...], decision: "accept" \| "reject"}`. Returns `{suggestions, actions}`: the suggestions that changed (including any of the board's own that accepting made due or moot) and the actions accepting made. |
 | `POST …/plan/review` | On a writable board, turn the plan a read-only session left into suggestions with source `plan`, and remove the plan file. Returns `{suggestions, dropped}`: `dropped` counts changes already made, or no longer possible. `409` on a read-only board, and while the board is still reading its cards or has `gaps`, since a card not read would count as gone. |
 | `POST …/plan/discard` | Delete the plan file without reviewing it. `409` on a read-only board, where the plan is the session's own changes: undo them instead. |
-| `POST …/view` | Body `{by, group, shown, detail?}`: what the columns are (`milestone`, `priority` or `effort`), the dimensions cards are grouped by, the milestone numbers ticked (`0` for none), and whether the card panel is open (`detail`, default `true`). Kept in the repo's state file and handed back as `view` in the board, so the next run can open the same way. A front end's own business: the server only stores it. |
+| `POST …/view` | Body `{by, group, shown, detail?, picked?, hidden?}`: what the columns are (`milestone`, `priority` or `effort`), the dimensions cards are grouped by, the milestone numbers ticked (`0` for none), whether the card panel is open (`detail`, default `true`), the number of the one milestone the board is narrowed to (`picked`: `0` for no milestone, `null`, the default, for all of them), and the columns unticked in the other two views (`hidden`: `{priority: [...], effort: [...]}`, each a list of level names, with `0` for the unset column; default none). Kept in the repo's state file and handed back as `view` in the board, so the next run can open the same way. A front end's own business: the server only stores it. |
 | `POST …/milestones` | Body `{title, reopen?}`. Returns `{milestone}`: the open milestone of that title (matched ignoring case), created if there is none. A closed one is `409` unless `reopen` is true. |
 | `PATCH …/milestones/{number}` | Body `{due: "YYYY-MM-DD"}` or `{due: null}`. Returns `{milestone}`. |
 | `POST …/refresh` | Read everything from GitHub again, in the background: returns the board at once, with `filling` set, and the cards arrive as `cards` events. A card read to the end of its kind and not found has closed, and leaves the board. Changes not yet written stay on their cards, as does a change written after the read began. With body `{issues: [number, …]}`, read only those cards, and the milestones; one that has closed, merged or gone leaves the board, and the returned board's `gone` lists them. |

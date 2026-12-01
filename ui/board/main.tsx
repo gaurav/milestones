@@ -12,10 +12,10 @@ import {
 } from '../shared/logic.ts';
 import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
-  actions, board, cards, filling, gaps, reading, token, change, columnTitle, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
+  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
-  planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, setDue, shown, start, step,
-  targets, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
+  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, setDue, start, step,
+  targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
 } from '../shared/state.ts';
 
 const DRAG = 'application/x-milestones-cards';
@@ -191,7 +191,8 @@ function Column({ id, index }: { id: ColumnId; index: number }) {
           {closed && <span class="chip closed">closed</span>}
           {/* On the title's line, not the one below: there it sat beside the due date and read
               as clearing the date. */}
-          {byMilestone && <button class="hide" title="Hide this column" aria-label="Hide this column" onClick={() => toggleColumn(id)}>×</button>}
+          {/* Not on the one column of a picked milestone: Columns is not what is showing it. */}
+          {!(byMilestone && scope.value) && <button class="hide" title="Hide this column; Columns brings it back" aria-label="Hide this column" onClick={() => toggleColumn(id)}>×</button>}
         </div>
         <div class="column-sub">
           <span>{list.length === total ? total : `${list.length} of ${total}`}</span>
@@ -707,25 +708,54 @@ function Menu({ name, label, title, align = 'left', wide, children }: {
   );
 }
 
-/** Which milestones are on show. In the milestone view they are the columns; in the
- *  priority and effort views they are the scope — whose cards are being sorted. */
+/** Which columns of the view in front of you are drawn: milestones in the milestone view,
+ *  levels in the other two, each view with its own ticks. It sits with the filters because it
+ *  is one: what it unticks is out of sight, not off the board. Which milestone the board is
+ *  about is the Milestone dropdown's business, in the top bar. */
 function ColumnsMenu() {
-  const all = milestoneColumns.value;
+  const all = columns.value;
+  const on = all.filter(columnShown).length;
+  const byMilestone = dimension.value === 'milestone';
+  return (
+    <span class={`column-ticks${on < all.length ? ' narrowed' : ''}`}>
+      <Menu name="columns" align="right" wide label={`Columns (${on}/${all.length})`}
+        title={byMilestone && scope.value ? 'Which columns are drawn. Only the picked milestone is, until Milestone is back to all of them.' : 'Which columns are drawn'}>
+        <div class="menu-actions">
+          <button onClick={() => tickColumns(true)}>All</button>
+          <button onClick={() => tickColumns(false)}>None</button>
+        </div>
+        {all.map((id) => (
+          <label>
+            <input type="checkbox" checked={columnShown(id)} onChange={() => toggleColumn(id)} />
+            {columnTitle(id)}{byMilestone && milestones.value.get(id as number)?.state === 'closed' ? ' (closed)' : ''}
+            <small>{totals.value.get(id) ?? 0}</small>
+          </label>
+        ))}
+      </Menu>
+    </span>
+  );
+}
+
+/** The one milestone the board is about, or all of them: a plain select, so it can be typed
+ *  into and is put back by picking again. It narrows the cards in every view; in the milestone
+ *  view that leaves the one column. */
+function MilestonePicker() {
   const count = (id: ColumnId) => [...cards.value.values()].filter((c) => (c.milestone ?? NONE) === id).length;
   return (
-    <Menu name="columns" align="right" wide label={`${dimension.value === 'milestone' ? 'Columns' : 'In milestones'} (${shown.value.length}/${all.length})`}>
-      <div class="menu-actions">
-        <button onClick={() => { shown.value = [...all]; }}>All</button>
-        <button onClick={() => { shown.value = []; }}>None</button>
-      </div>
-      {all.map((id) => (
-        <label>
-          <input type="checkbox" checked={shown.value.includes(id)} onChange={() => toggleColumn(id)} />
-          {columnTitle(id, 'milestone')}{milestones.value.get(id as number)?.state === 'closed' ? ' (closed)' : ''}
-          <small>{count(id)}</small>
-        </label>
+    <select class={`milestone${scope.value ? ' filtering' : ''}`} value={picked.value === null ? '' : String(picked.value)}
+      title="Work on one milestone: only its cards are on the board, whatever the columns are"
+      onChange={(e) => {
+        const select = e.target as HTMLSelectElement;
+        pickMilestone(select.value === '' ? null : Number(select.value));
+        select.blur();   // or the next j or k would pick another milestone
+      }}>
+      <option value="">All milestones</option>
+      {milestoneColumns.value.map((id) => (
+        <option value={String(id)}>
+          {columnTitle(id, 'milestone')}{milestones.value.get(id as number)?.state === 'closed' ? ' (closed)' : ''} ({count(id)})
+        </option>
       ))}
-    </Menu>
+    </select>
   );
 }
 
@@ -749,7 +779,8 @@ function ViewControls() {
           <button class={dimension.value === d.kind ? 'on' : ''} onClick={() => setDimension(d.kind)}>{d.title}</button>
         ))}
       </span>
-      <select value={current} title="Group the cards within each column; click a group's heading to select it"
+      <MilestonePicker />
+      <select class="group" value={current} title="Group the cards within each column; click a group's heading to select it"
         onChange={(e) => { groupBy.value = (e.target as HTMLSelectElement).value.split(',').filter(Boolean) as DimKind[]; }}>
         {GROUPINGS.filter((g) => !g.by.includes(dimension.value) || g.by.length > 1).map((g) => <option value={g.by.join(',')}>{g.label}</option>)}
       </select>
@@ -798,23 +829,18 @@ function FilterBar() {
         </select>
       </label>
       {[f.text, f.kind, f.label, f.priority, f.hasPr, f.unlabelled, f.author].some(Boolean) && <button class="clear" onClick={() => { filters.value = noFilters; }}>Clear</button>}
+      <ColumnsMenu />
     </div>
   );
 }
 
 function Toolbar() {
-  const scoped = shown.value.map((id) => columnTitle(id, 'milestone'));
   const unsaved = pending.value;
   return (
     <header class="toolbar">
       <a class="home" href={pageLink('/', token)} title="Every tracked repo's milestones">‹ milestones</a>
       <strong>{board.value?.repo}</strong>
       <ViewControls />
-      {dimension.value !== 'milestone' && scope.value && (
-        <span class="chip scope" title={`Only cards on these milestones are being sorted: ${scoped.join(', ') || 'none'}. Change it under 'In milestones'.`}>
-          in {scoped.length <= 3 ? scoped.join(', ') : `${scoped.length} milestones`}
-        </span>
-      )}
       <div class="toolbar-end">
         {selected.value.size > 0 && <span class="chip">{selected.value.size} selected</span>}
         {unsaved.length > 0 && <span class={`chip ${unsaved.some((a) => a.status === 'failed') ? 'failed' : 'saving'}`}>
@@ -825,7 +851,6 @@ function Toolbar() {
         <button class={openSuggestions.value.length ? 'has-suggestions' : ''} onClick={() => { trayOpen.value = !trayOpen.value; }} title="What the board's rules and your agents propose (s)">
           Suggestions ({openSuggestions.value.length})
         </button>
-        <ColumnsMenu />
         <button class="refresh" onClick={refresh} title="Read everything from GitHub again">{readingLabel()}</button>
         <Menu name="keys" align="right" label="?" title="Keys">
           <div class="keys">

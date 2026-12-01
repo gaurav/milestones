@@ -118,7 +118,13 @@ export interface PlanInfo { path: string | null; count: number }
 
 /** What the columns are, the grouping within them, the milestones ticked (0 is none), and
  *  whether the card panel on the right is open (absent, from an older run, means open). */
-export interface View { by: string; group: string[]; shown: number[]; detail?: boolean }
+/** How a board is looked at, as it is saved: `shown` is the milestone columns ticked, `picked`
+ *  the one milestone the board is narrowed to (0 for no milestone, null for all of them), and
+ *  `hidden` the columns unticked in the priority and effort views (0 for the unset one). */
+export interface View {
+  by: string; group: string[]; shown: number[]; detail?: boolean;
+  picked?: number | null; hidden?: { priority?: (number | string)[]; effort?: (number | string)[] };
+}
 
 /** A change someone proposes — a coding agent, or the board's own rules — for you to
  *  accept or reject. A labels suggestion's value is a change: {add, remove}. */
@@ -139,13 +145,16 @@ export interface Move { issue: number; kind: Kind; value: Value | { add?: string
  *  --from, --by and --group asked for, or what the page last wrote back — from the query
  *  string. The token is in the fragment because that is never sent to a server or left in a
  *  Referer; the view is not a secret, and reads better as ordinary parameters. */
-export function parseLocation(search: string, hash: string): { token: string; from: string[]; by: string; group: string[] } {
+export function parseLocation(search: string, hash: string): { token: string; from: string[]; by: string; group: string[]; milestone: string | null; hide: string[] | null } {
   const params = new URLSearchParams(search);
   return {
     token: new URLSearchParams(hash.replace(/^#/, '')).get('t') ?? '',
     from: params.getAll('from'),
     by: params.get('by') ?? '',
     group: (params.get('group') ?? '').split(',').filter(Boolean),
+    // null where the query doesn't say, which is not the same as saying "all" or "none hidden".
+    milestone: params.get('milestone'),
+    hide: params.has('hide') ? params.getAll('hide') : null,
   };
 }
 
@@ -161,9 +170,11 @@ export function pageLink(path: string, token: string): string {
   return `${path}#t=${token}`;
 }
 
-/** The address of a repo's board, opened at a card or on some milestones if asked. */
-export function boardPath(repo: string, query: { card?: number; from?: string[] } = {}): string {
+/** The address of a repo's board, opened at a card, with some milestones' columns ticked
+ *  (`from`), or narrowed to one milestone, if asked. */
+export function boardPath(repo: string, query: { card?: number; from?: string[]; milestone?: string } = {}): string {
   const params = new URLSearchParams();
+  if (query.milestone) params.set('milestone', query.milestone);
   for (const title of query.from ?? []) params.append('from', title);
   if (query.card) params.set('card', String(query.card));
   const asked = params.toString();

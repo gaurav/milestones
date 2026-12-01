@@ -8,7 +8,7 @@ import {
   DIMENSIONS, NONE, PLAIN_MAPPING, allColumns, columnFor, columnLabel, dimColumns, filtersFrom, group, initialView,
   describe, focusAfter, latestAction, nextFocus, noFilters, unsettled, viewQuery, withValue,
 } from './logic.ts';
-import type { ColumnId, DimKind, Filters, Layout } from './logic.ts';
+import type { ColumnId, DimKind, Filters, Hidden, Layout } from './logic.ts';
 
 const asked = parseLocation(location.search, location.hash);
 export const token = asked.token;
@@ -31,9 +31,15 @@ export const cards = signal<Map<number, Card>>(new Map());
 export const milestones = signal<Map<number, Milestone>>(new Map());
 export const actions = signal<Map<number, Action>>(new Map());
 export const filters = signal<Filters>(filtersFrom(location.search));
-/** The milestone columns ticked under Columns. In the priority and effort views these are
- *  the scope instead: which milestones' cards are being sorted. */
+/** The milestone columns ticked under Columns, in the milestone view. */
 export const shown = signal<ColumnId[]>([]);
+/** The columns unticked under Columns in the priority and effort views. Kept as the hidden
+ *  ones, unlike `shown`, so that a level nobody has thought about is on show. */
+export const hidden = signal<Hidden>({ priority: [], effort: [] });
+/** The one milestone the board is narrowed to, in every view: the Milestone dropdown. null is
+ *  all of them. Read through `scope`, which ignores a milestone the board hasn't got (yet: a
+ *  closed one is a column only once a card on it has been read). */
+export const picked = signal<ColumnId | null>(null);
 /** What the columns are, and what cards are grouped by within a column. */
 export const dimension = signal<DimKind>('milestone');
 export const groupBy = signal<DimKind[]>([]);
@@ -60,14 +66,15 @@ export const layout = computed<Layout>(() => ({
   mapping: board.value?.labelValues ?? PLAIN_MAPPING,
   milestones: [...milestones.value.values()],
 }));
-/** Every milestone column there is: what the Columns menu lists, in any view. */
+/** Every milestone column there is: what the Milestone dropdown lists, in any view. */
 export const milestoneColumns = computed<ColumnId[]>(() =>
   board.value ? allColumns(board.value.columns, [...milestones.value.values()], [...cards.value.values()]) : []);
 export const columns = computed<ColumnId[]>(() =>
   board.value ? dimColumns(dimension.value, layout.value, [...cards.value.values()]) : []);
-/** The milestones being sorted, in the priority and effort views; null when it is all of them. */
+/** The picked milestone, as the set of milestones whose cards are on the board; null when it
+ *  is all of them. */
 export const scope = computed<Set<ColumnId> | null>(() =>
-  (shown.value.length === milestoneColumns.value.length ? null : new Set(shown.value)));
+  (picked.value !== null && milestoneColumns.value.includes(picked.value) ? new Set([picked.value]) : null));
 export const grouped = computed(() =>
   group([...cards.value.values()], filters.value, layout.value, scope.value, groupBy.value.filter((k) => k !== dimension.value)));
 /** How many cards each column holds before the filters, for "12 of 40". */
@@ -75,8 +82,13 @@ export const totals = computed(() => {
   const all = group([...cards.value.values()], noFilters, layout.value, scope.value);
   return new Map([...all].map(([id, list]) => [id, list.length]));
 });
-export const visibleColumns = computed(() =>
-  (dimension.value === 'milestone' ? columns.value.filter((id) => shown.value.includes(id)) : columns.value));
+/** Whether a column of the current view is ticked under Columns. */
+export function columnShown(id: ColumnId): boolean {
+  return dimension.value === 'milestone' ? shown.value.includes(id) : !hidden.value[dimension.value].includes(id);
+}
+/** The columns drawn: the ticked ones, or in the milestone view the picked milestone's alone. */
+export const visibleColumns = computed(() => columns.value.filter((id) =>
+  (dimension.value === 'milestone' && scope.value ? scope.value.has(id) : columnShown(id))));
 export const pending = computed(() => unsettled(actions.value.values()));
 export const readOnly = computed(() => board.value?.permissions === 'read');
 export const openSuggestions = computed(() => [...suggestions.value.values()].filter((s) => s.status === 'open'));
@@ -92,6 +104,18 @@ export const currentColumn = (card: Card): ColumnId => columnFor(card, dimension
 
 export function setDimension(kind: DimKind) {
   dimension.value = kind;
+  refocus();
+}
+
+/** Narrow the board to one milestone, or to all of them (null). */
+export function pickMilestone(id: ColumnId | null) {
+  picked.value = id;
+  refocus();
+}
+
+/** After the view has changed under the cards: drop the selection, which may now be out of
+ *  sight, and keep the focus only if its card is still on show. */
+function refocus() {
   selected.value = new Set();
   const here = focused.value === null ? undefined : cards.value.get(focused.value);
   // Keep the focus if its card is still on show; otherwise start at the top of the view.
@@ -131,6 +155,8 @@ function take(data: BoardData, first: boolean) {
   if (first) {
     const view = initialView(asked, data.view, milestoneColumns.value, data.milestones);
     shown.value = view.shown;
+    picked.value = view.picked;
+    hidden.value = view.hidden;
     dimension.value = view.by;
     groupBy.value = view.group;
     detailOpen.value = view.detail;
@@ -181,7 +207,10 @@ function takePage(page: CardsPage) {
 function rememberView() {
   let last = '';
   effect(() => {
-    const view = { by: dimension.value, group: groupBy.value, shown: shown.value.filter((id): id is number => typeof id === 'number'), detail: detailOpen.value };
+    const view = {
+      by: dimension.value, group: groupBy.value, shown: shown.value.filter((id): id is number => typeof id === 'number'),
+      picked: picked.value as number | null, hidden: hidden.value, detail: detailOpen.value,
+    };
     const now = JSON.stringify(view);
     const first = last === '';
     if (now === last) return;
@@ -191,7 +220,7 @@ function rememberView() {
   // And say it in the URL, which is what a reload reads first. replaceState, so that ticking a
   // column is not a stop on the way Back; the fragment, where the token is, is kept as it is.
   effect(() => {
-    const now = `?${viewQuery({ by: dimension.value, group: groupBy.value, shown: shown.value }, milestoneColumns.value, [...milestones.value.values()], filters.value)}`;
+    const now = `?${viewQuery({ by: dimension.value, group: groupBy.value, shown: shown.value, picked: picked.value, hidden: hidden.value }, milestoneColumns.value, [...milestones.value.values()], filters.value)}`;
     if (location.search === now) return;
     // Safari refuses more than a hundred of these in thirty seconds, which fast typing in the
     // search box could reach; a URL one keystroke behind is better than an exception.
@@ -451,8 +480,19 @@ export function toggleSelected(issue: number) {
   selected.value = next;
 }
 
+/** Tick or untick a column of the current view under Columns. */
 export function toggleColumn(id: ColumnId) {
-  shown.value = shown.value.includes(id) ? shown.value.filter((c) => c !== id) : [...shown.value, id];
+  const flip = (list: ColumnId[]) => (list.includes(id) ? list.filter((c) => c !== id) : [...list, id]);
+  const kind = dimension.value;
+  if (kind === 'milestone') shown.value = flip(shown.value);
+  else hidden.value = { ...hidden.value, [kind]: flip(hidden.value[kind]) };
+}
+
+/** Tick every column of the current view, or none. */
+export function tickColumns(all: boolean) {
+  const kind = dimension.value;
+  if (kind === 'milestone') shown.value = all ? [...columns.value] : [];
+  else hidden.value = { ...hidden.value, [kind]: all ? [] : [...columns.value] };
 }
 
 /** Step the focus within its column (dy) or to the neighbouring shown column (dx). */
