@@ -217,7 +217,8 @@ There are three ways to move a card, and they are the same write:
 
 - **Keys**: `j`/`k` and `h`/`l` move the focus; `1`–`9` send the focused card to that column and
   `0` takes it off its milestone; `space` selects, and then a key moves the whole selection; `z`
-  undoes; `o` opens the card on GitHub; `r` (or ↻ in the pane) reads it from GitHub again,
+  (or ⌘Z, or **↶ Undo** in the top bar, whose tooltip says what it would undo) undoes the last
+  change, then the one before, and opens the card panel on the card it put back; `o` opens the card on GitHub; `r` (or ↻ in the pane) reads it from GitHub again,
   without the rest of the repo, and takes it off the board if it has closed or merged; `/` searches.
 - **Drag** a card, or a selection, onto a column.
 - **`m`** opens a picker over every milestone in the repo, open or closed, for when there are more
