@@ -13,7 +13,7 @@ import {
 } from '../shared/logic.ts';
 import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
-  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped, inView,
+  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, focusLastChanged, groupBy, grouped, inView,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
   pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, newMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
@@ -916,7 +916,7 @@ function Toolbar() {
             <div>priority: <kbd>1</kbd>–<kbd>4</kbd> urgent, high, medium, low; effort: <kbd>1</kbd>–<kbd>5</kbd> XL to XS</div>
             <div><kbd>t</kbd> retitle <kbd>c</kbd> comment <kbd>x</kbd> close or reopen</div>
             <div><kbd>a</kbd> ask a coding agent <kbd>s</kbd> suggestions</div><div><kbd>i</kbd> show or collapse the card panel (or double-click a card)</div>
-            <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
+            <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>.</kbd> back to the last card changed</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
             <div>Drag a card, or a selection, onto a column; it stays focused.</div>
           </div>
         </Menu>
@@ -1002,6 +1002,7 @@ function onKey(e: KeyboardEvent) {
   else if (key === 'i') detailOpen.value = !detailOpen.value;
   else if (key === 'r') refreshCards(targets());
   else if (key === 'z') undo();
+  else if (key === '.') focusLastChanged();
   else if (key === 'o') { const c = focused.value === null ? undefined : cards.value.get(focused.value); if (c) window.open(c.url, '_blank', 'noreferrer'); }
   else if (key === '/') document.getElementById('search')?.focus();
   else if (key === 'v') cycleDimension();

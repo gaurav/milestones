@@ -408,6 +408,8 @@ try {
       await page.keyboard.press('2'); await settle();
       await page.keyboard.press('2'); await settle();
       check('number keys walk down a column', (await focusedCard())?.trim() === start[2], [start.slice(0, 3), await focusedCard()]);
+      await page.keyboard.press('.'); await settle();
+      check('. goes back to the last card moved', (await focusedCard())?.trim() === start[1], [start[1], await focusedCard()]);
       await page.keyboard.press('z'); await settle();
       await page.keyboard.press('z'); await settle();
       check('and z puts them back', JSON.stringify((await first()).slice(0, 3)) === JSON.stringify(start.slice(0, 3)), await first());

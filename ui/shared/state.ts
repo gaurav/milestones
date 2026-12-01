@@ -44,6 +44,8 @@ export const picked = signal<ColumnId | null>(null);
 export const dimension = signal<DimKind>('milestone');
 export const groupBy = signal<DimKind[]>([]);
 export const focused = signal<number | null>(null);
+/** The card the last change made here was asked of, for `.` to go back to. */
+export const lastChanged = signal<number | null>(null);
 export const selected = signal<Set<number>>(new Set());
 /** Which dialog is open: the milestone picker, or the editor for one kind. */
 export const modal = signal<Kind | 'ask' | null>(null);
@@ -346,6 +348,8 @@ async function submit(moves: Move[], undoable = true, advance = true): Promise<b
       const card = m.kind === dimension.value ? cards.value.get(m.issue) : undefined;
       if (card && !columnShown(currentColumn(card))) toggleColumn(currentColumn(card));
     }
+    // The card asked about, not the last action made: a moved pull request's issues come after it.
+    if (made.length) lastChanged.value = moves[0]!.issue;
     if (undoable) remember(made);
     if (readOnly.value && made.length && !warned) {
       warned = true;
@@ -407,6 +411,14 @@ export async function undo() {
   trayOpen.value = false;
   detailOpen.value = true;
   say(`Undone: ${batch.what}${inView(issue) ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
+}
+
+/** Focus the card the last change was made to, which a key move will have walked away from. */
+export function focusLastChanged() {
+  const issue = lastChanged.value;
+  if (issue === null) { say('Nothing changed yet.'); return; }
+  focused.value = issue;
+  if (!inView(issue)) say(`#${issue} is not in view: its column is hidden, or a filter hides it.`);
 }
 
 /** Whether a card is on show: in a shown column, and not hidden by a filter. */
