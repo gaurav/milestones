@@ -364,7 +364,8 @@ the constants — the board has its own fetch (`board/data.py`), because a card 
   `scope` it narrows the *cards* in every view (`inView`). `shown` is the milestone columns
   ticked under Columns, and `hidden` the levels unticked there in the priority and effort views;
   both only decide which *columns are drawn* (`columnShown`, `visibleColumns`), and a card in an
-  undrawn column is still in `grouped`. The ticks are not also the scope, because narrowing
+  undrawn column is still in `grouped`. Columns is disabled where the ticks would show nothing:
+  the milestone view with a milestone picked. The ticks are not also the scope, because narrowing
   to one milestone would then mean unticking every other one.
   `submit` ticks a column that a move puts a card in. Don't name a class `columns`: that is the
   board's row of columns, with `overflow-x: auto`, and a menu inside one is clipped.

@@ -297,7 +297,8 @@ standard label. Pull requests are sorted with the issues.
 
 **Columns**, at the end of the filter row, is which columns of the view in front of you are drawn:
 milestones in the milestone view, levels in the other two, each view keeping its own ticks. Untick
-*Medium* and *Low* to look only at what is urgent. A card sent to a column that is unticked, by a
+*Medium* and *Low* to look only at what is urgent. It is greyed out in the milestone view while one
+milestone is picked, since that milestone's is then the only column. A card sent to a column that is unticked, by a
 key or a dialog, brings the column back.
 
 The board opens the way you left it — the view, the grouping, the milestone picked and the columns ticked — unless

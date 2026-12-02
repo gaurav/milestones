@@ -670,8 +670,8 @@ const openMenu = signal<string | null>(null);
  *  the stylesheet lets presses through the frame for as long. `align` is the edge of the
  *  button the panel hangs from to begin with; one that would run off the page that way is hung
  *  from the other edge instead, since where a button sits depends on how the bar has wrapped. */
-function Menu({ name, label, title, align = 'left', wide, children }: {
-  name: string; label: ComponentChildren; title?: string; align?: 'left' | 'right'; wide?: boolean; children: ComponentChildren;
+function Menu({ name, label, title, align = 'left', wide, disabled, children }: {
+  name: string; label: ComponentChildren; title?: string; align?: 'left' | 'right'; wide?: boolean; disabled?: boolean; children: ComponentChildren;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -702,7 +702,7 @@ function Menu({ name, label, title, align = 'left', wide, children }: {
   }, [open]);
   return (
     <div class="menu" ref={ref}>
-      <button class={open ? 'on' : ''} aria-haspopup="true" aria-expanded={open} title={title} onClick={() => { openMenu.value = open ? null : name; }}>{label}</button>
+      <button class={open ? 'on' : ''} aria-haspopup="true" aria-expanded={open} title={title} disabled={disabled} onClick={() => { openMenu.value = open ? null : name; }}>{label}</button>
       {open && <div ref={body} class={`menu-body ${side}${wide ? ' wide' : ''}`}>{children}</div>}
     </div>
   );
@@ -716,10 +716,13 @@ function ColumnsMenu() {
   const all = columns.value;
   const on = all.filter(columnShown).length;
   const byMilestone = dimension.value === 'milestone';
+  // Off while the one column drawn is the picked milestone's: a tick would change nothing on
+  // show. In a span of its own, because a disabled button shows no tooltip to say why.
+  const idle = byMilestone && scope.value !== null;
   return (
-    <span class={`column-ticks${on < all.length ? ' narrowed' : ''}`}>
-      <Menu name="columns" align="right" wide label={`Columns (${on}/${all.length})`}
-        title={byMilestone && scope.value ? 'Which columns are drawn. Only the picked milestone is, until Milestone is back to all of them.' : 'Which columns are drawn'}>
+    <span class={`column-ticks${on < all.length && !idle ? ' narrowed' : ''}`}
+      title={idle ? 'Only the picked milestone is drawn. Choose All milestones in the top bar to choose columns again.' : undefined}>
+      <Menu name="columns" align="right" wide disabled={idle} label={idle ? 'Columns' : `Columns (${on}/${all.length})`} title="Which columns are drawn">
         <div class="menu-actions">
           <button onClick={() => tickColumns(true)}>All</button>
           <button onClick={() => tickColumns(false)}>None</button>

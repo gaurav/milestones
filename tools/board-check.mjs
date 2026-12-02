@@ -166,11 +166,13 @@ try {
     check('picking a milestone leaves its one column, with nothing to hide it by',
       (await page.locator('.column').count()) === 1 && (await page.locator('.column .hide').count()) === 0, await heads());
     check('and it is in the query', (await query()).milestone !== '' && !('from' in await query()), await query());
+    check('Columns is off while the one column is the picked milestone\'s', await page.isDisabled('.filterbar .menu > button'));
     await page.click('.segmented button:has-text("Priority")'); await settle();
     check("the priority view holds that milestone's cards and no others", (await page.locator('.card').count()) === count, [await page.locator('.card').count(), count]);
 
     // Columns is the view's own, down with the filters: here it lists the levels.
     const shown = (title) => heads().then((h) => h.some((t) => t.startsWith(title)));
+    check('and on again in a view the milestone does not decide the columns of', await page.isEnabled('.filterbar .menu > button'));
     check('Columns is in the filter bar, not the top bar', (await page.locator('.filterbar .menu').count()) === 1 && (await page.locator('.toolbar .menu > button:has-text("Columns")').count()) === 0);
     await menu('Columns');
     await page.click('.menu-body label:has-text("Low") input'); await shot('milestone-picked');
