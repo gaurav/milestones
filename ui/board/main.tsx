@@ -5,16 +5,17 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { pageLink } from '../shared/api.ts';
-import type { Action, Card as CardData, Kind, PrRef, Suggestion } from '../shared/api.ts';
+import { SearchBox } from '../shared/search.tsx';
+import type { Action, Card as CardData, Kind, Milestone, PrRef, Suggestion } from '../shared/api.ts';
 import {
   DIMENSIONS, FIELD_OF, NONE, age, askPrompt, cardStatus, cardValue, describe, effectiveValue, inkOn, isValueLabel,
   estimatedEffort, keyedOptions, noFilters, optionForKey, pickerMatches, priorityOf, sections, shownByLayout,
 } from '../shared/logic.ts';
 import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
-  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, groupBy, grouped,
+  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, focusLastChanged, groupBy, grouped, inView,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
-  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, setDue, start, step,
+  pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, newMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
 } from '../shared/state.ts';
 
@@ -146,15 +147,24 @@ function DueDate({ id }: { id: number }) {
   if (!milestone) return null;
   if (editing) {
     return (
-      <input
-        type="date"
-        class="due-input"
-        value={milestone.due ?? ''}
-        ref={focusOnMount}
-        onBlur={() => setEditing(false)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); e.stopPropagation(); }}
-        onChange={(e) => { setDue(id, (e.target as HTMLInputElement).value || null); setEditing(false); }}
-      />
+      <>
+        <input
+          type="date"
+          class="due-input"
+          value={milestone.due ?? ''}
+          ref={focusOnMount}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); e.stopPropagation(); }}
+          onChange={(e) => { fixMilestone(id, { due: (e.target as HTMLInputElement).value || null }); setEditing(false); }}
+        />
+        {/* On mousedown, with the default prevented: a click would blur the field first, and
+            the blur closes it, taking this button with it. en-CA spells a date YYYY-MM-DD. */}
+        <button class="due-today" onMouseDown={(e) => {
+          e.preventDefault();
+          fixMilestone(id, { due: new Date().toLocaleDateString('en-CA') });
+          setEditing(false);
+        }}>Today</button>
+      </>
     );
   }
   const overdue = milestone.due !== null && milestone.due < new Date().toISOString().slice(0, 10);
@@ -162,6 +172,39 @@ function DueDate({ id }: { id: number }) {
     <button class={`due${overdue ? ' overdue' : ''}`} title="Change the due date" onClick={() => setEditing(true)}>
       {milestone.due ? `due ${milestone.due}` : 'no date'}
     </button>
+  );
+}
+
+/** A milestone's title, which a click turns into a field to rename it; the ↗ beside it is what
+ *  opens it on GitHub. A standing bucket keeps its name, as the server insists. */
+function MilestoneTitle({ milestone }: { milestone: Milestone }) {
+  const [editing, setEditing] = useState(false);
+  const bucket = board.value?.buckets.includes(milestone.title);
+  if (editing) {
+    return (
+      <input
+        class="title-input"
+        defaultValue={milestone.title}
+        ref={focusOnMount}
+        onBlur={() => setEditing(false)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') setEditing(false);
+          if (e.key !== 'Enter') return;
+          const title = (e.target as HTMLInputElement).value.trim();
+          if (title && title !== milestone.title) fixMilestone(milestone.number, { title });
+          setEditing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <>
+      {bucket
+        ? <span class="name" title={milestone.title}>{milestone.title}</span>
+        : <button class="name" title="Rename this milestone" onClick={() => setEditing(true)}>{milestone.title}</button>}
+      <a class="out" href={milestone.url} target="_blank" rel="noreferrer" title="This milestone on GitHub">↗</a>
+    </>
   );
 }
 
@@ -181,13 +224,18 @@ function Column({ id, index }: { id: ColumnId; index: number }) {
       onDrop={(e) => {
         setOver(false);
         const dragged = e.dataTransfer?.getData(DRAG);
-        if (dragged) { e.preventDefault(); place(JSON.parse(dragged), id); }
+        if (!dragged) return;
+        e.preventDefault();
+        // A drag leaves the card it moved focused, wherever the sort put it, rather than walking
+        // on to the next as a key does: it is slow and deliberate, and the card is easily lost.
+        const issues: number[] = JSON.parse(dragged);
+        place(issues, id).then(() => { if (inView(issues[0]!)) focused.value = issues[0]!; });
       }}
     >
       <header>
         <div class="column-title">
           {index < 9 && <kbd>{byMilestone ? index + 1 : index}</kbd>}
-          {milestone ? <a href={milestone.url} target="_blank" rel="noreferrer">{milestone.title}</a> : columnTitle(id)}
+          {milestone ? <MilestoneTitle milestone={milestone} /> : columnTitle(id)}
           {closed && <span class="chip closed">closed</span>}
           {/* On the title's line, not the one below: there it sat beside the due date and read
               as clearing the date. */}
@@ -805,8 +853,8 @@ function FilterBar() {
   const mark = (v: unknown) => (v ? 'filtering' : '');
   return (
     <div class="filterbar">
-      <input id="search" type="search" placeholder="Search (/)" value={f.text} class={mark(f.text)}
-        onInput={(e) => set({ text: (e.target as HTMLInputElement).value })}
+      <SearchBox id="search" placeholder="Search (/)" value={f.text} class={mark(f.text)}
+        onInput={(text) => set({ text })}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       <label class={mark(f.kind)}>Show
         <select value={f.kind} onChange={(e) => set({ kind: (e.target as HTMLSelectElement).value as typeof f.kind })}>
@@ -842,7 +890,10 @@ function Toolbar() {
   return (
     <header class="toolbar">
       <a class="home" href={pageLink('/', token)} title="Every tracked repo's milestones">‹ milestones</a>
-      <strong>{board.value?.repo}</strong>
+      <span class="repo">
+        <strong>{board.value?.repo}</strong>
+        {board.value && <a class="out" href={`https://github.com/${board.value.repo}`} target="_blank" rel="noreferrer" title="This repo on GitHub">↗</a>}
+      </span>
       <ViewControls />
       <div class="toolbar-end">
         {selected.value.size > 0 && <span class="chip">{selected.value.size} selected</span>}
@@ -865,8 +916,8 @@ function Toolbar() {
             <div>priority: <kbd>1</kbd>–<kbd>4</kbd> urgent, high, medium, low; effort: <kbd>1</kbd>–<kbd>5</kbd> XL to XS</div>
             <div><kbd>t</kbd> retitle <kbd>c</kbd> comment <kbd>x</kbd> close or reopen</div>
             <div><kbd>a</kbd> ask a coding agent <kbd>s</kbd> suggestions</div><div><kbd>i</kbd> show or collapse the card panel (or double-click a card)</div>
-            <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
-            <div>Drag a card, or a selection, onto a column.</div>
+            <div><kbd>z</kbd> or <kbd>⌘Z</kbd> undo, and show the card</div><div><kbd>.</kbd> back to the last card changed</div><div><kbd>o</kbd> open on GitHub</div><div><kbd>r</kbd> read the card again from GitHub</div><div><kbd>/</kbd> search</div><div><kbd>esc</kbd> clear selection</div>
+            <div>Drag a card, or a selection, onto a column; it stays focused.</div>
           </div>
         </Menu>
       </div>
@@ -951,6 +1002,7 @@ function onKey(e: KeyboardEvent) {
   else if (key === 'i') detailOpen.value = !detailOpen.value;
   else if (key === 'r') refreshCards(targets());
   else if (key === 'z') undo();
+  else if (key === '.') focusLastChanged();
   else if (key === 'o') { const c = focused.value === null ? undefined : cards.value.get(focused.value); if (c) window.open(c.url, '_blank', 'noreferrer'); }
   else if (key === '/') document.getElementById('search')?.focus();
   else if (key === 'v') cycleDimension();
@@ -989,6 +1041,7 @@ function App() {
         <div class="columns">
           {visibleColumns.value.map((id, i) => <Column key={id} id={id} index={i} />)}
           {visibleColumns.value.length === 0 && <p class="empty">No columns shown. Pick some under Columns.</p>}
+          {dimension.value === 'milestone' && <button class="new-column" title="Make a new milestone and show it as a column" onClick={newMilestone}>+ New milestone</button>}
         </div>
         {trayOpen.value ? <Tray /> : detailOpen.value ? <Detail /> : <DetailStrip />}
       </main>

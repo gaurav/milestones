@@ -8,6 +8,7 @@ import { computed, signal } from '@preact/signals';
 import { boardPath } from '../shared/api.ts';
 import { dateChoices, dueness } from '../shared/app.ts';
 import type { Finding, FindingKind, MilestoneRow, Overview, Rollover } from '../shared/app.ts';
+import { SearchBox } from '../shared/search.tsx';
 import { Toast, Top, api, fatal, follow, info, link, say } from '../shared/pages.tsx';
 
 const section = follow<Overview>('overview', () => api.overview());
@@ -23,7 +24,9 @@ const search = signal('');
 const focusOnly = signal(kept('milestones.focusOnly', false));
 const showBuckets = signal(kept('milestones.showBuckets', true));
 
-type Dialog = { kind: 'rename' | 'date' | 'rollover' | 'delete'; finding: Finding };
+/** What a rename needs, which a milestone's row has as well as a finding. */
+type Named = Pick<Finding, 'repo' | 'title' | 'number'>;
+type Dialog = { kind: 'rename'; finding: Named } | { kind: 'date' | 'rollover' | 'delete'; finding: Finding };
 const dialog = signal<Dialog | null>(null);
 const focusOnMount = (el: HTMLElement | null) => { el?.focus(); };
 
@@ -74,6 +77,9 @@ function Milestones({ data }: { data: Overview }) {
                 <td><Repo repo={m.repo} focus={m.focus} /></td>
                 <td>
                   <a class={`title${m.bucket && work(m) ? ` bucket-${m.title.toLowerCase().replace(/\W+/g, '-')}` : ''}`} href={link(boardPath(m.repo, { milestone: m.title }))} title="Open the board on this milestone">{m.title}</a>
+                  {/* The title opens the board, so renaming gets a button of its own. A standing
+                      bucket keeps its name, as the server insists. */}
+                  {!m.bucket && <button class="rename" disabled={!fixable.value} title={fixable.value ? 'Rename this milestone' : 'Waiting for a fresh read from GitHub: nothing is fixed from a kept copy'} aria-label={`Rename ${m.title}`} onClick={() => { dialog.value = { kind: 'rename', finding: m }; }}>✎</button>}
                   {m.flags.map((flag) => <span key={flag} class={`chip flag ${flag}`}>{flag}</span>)}
                 </td>
                 <td><Due due={m.due} today={data.today} /></td>
@@ -191,7 +197,7 @@ function Frame({ head, children, onClose }: { head: string; children: preact.Com
   );
 }
 
-function RenameDialog({ f }: { f: Finding }) {
+function RenameDialog({ f }: { f: Named }) {
   const [text, setText] = useState(f.title);
   const close = () => { dialog.value = null; };
   const go = () => { const title = text.trim(); if (title && title !== f.title) fix(`Renamed '${f.title}' to '${title}' in ${f.repo}.`, () => api.fixMilestone(f.repo, f.number, { title })); else close(); };
@@ -270,7 +276,7 @@ function Home() {
   return (
     <>
       <Top page="home" section={section.value} onRefresh={refresh}>
-        <input type="search" placeholder="Filter by repo or milestone" value={search.value} onInput={(e) => { search.value = (e.target as HTMLInputElement).value; }} />
+        <SearchBox placeholder="Filter by repo or milestone" value={search.value} onInput={(v) => { search.value = v; }} />
         <label class="check"><input type="checkbox" checked={focusOnly.value} onChange={(e) => { focusOnly.value = (e.target as HTMLInputElement).checked; keep('milestones.focusOnly', focusOnly.value); }} /> focused repos</label>
         <label class="check"><input type="checkbox" checked={showBuckets.value} onChange={(e) => { showBuckets.value = (e.target as HTMLInputElement).checked; keep('milestones.showBuckets', showBuckets.value); }} /> buckets</label>
       </Top>

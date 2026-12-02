@@ -200,6 +200,50 @@ try {
   check("a column's × is on its title line",
     (await page.locator('.column-title .hide').count()) > 0 && (await page.locator('.column-sub .hide').count()) === 0);
 
+  const repoLink = await page.locator('.toolbar .repo .out').getAttribute('href');
+  check("the repo's name has a ↗ to it on GitHub", /^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repoLink ?? ''), repoLink);
+
+  // --- + New milestone, given the title of one that is open but hidden, shows it again
+  // without writing anything (so it passes on a read-only board).
+  {
+    const before = await heads();
+    const head = page.locator('.column-title', { has: page.locator('.name') }).first();
+    const first = await head.locator('.name').textContent();
+    await head.locator('.hide').click(); await settle();
+    page.once('dialog', (d) => d.accept(first));
+    await page.click('.new-column'); await settle();
+    check('+ New milestone with an existing title shows its column again',
+      (await heads()).length === before.length && (await heads()).some((h) => h.includes(first)), first);
+  }
+
+  // --- The due date's field has a Today button, which a click reaches before the field's blur.
+  {
+    await page.locator('.column-sub .due').first().click();
+    check('the due date field has a Today button', (await page.locator('.due-today').count()) === 1);
+    const asked = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/milestones/'));
+    await page.click('.due-today');
+    const body = (await asked).postDataJSON();
+    check('Today sends today, as the browser counts it',
+      body.due === await page.evaluate(() => new Date().toLocaleDateString('en-CA')) && /^\d{4}-\d\d-\d\d$/.test(body.due), body);
+    await settle();
+    check('and closes the field', (await page.locator('.due-input').count()) === 0);
+  }
+
+  // --- A milestone's title renames it on a click; the ↗ beside it is what opens GitHub.
+  check('every milestone column has a ↗ to GitHub',
+    (await page.locator('.column-title .out').count()) === (await page.locator('.column-title .name').count()));
+  const renamable = page.locator('.column-title button.name').first();
+  if (await renamable.count()) {
+    const name = await renamable.textContent();
+    await renamable.click();
+    check('a click on a title opens a field holding it',
+      (await page.locator('.column-title .title-input').inputValue()) === name, name);
+    await page.waitForTimeout(50); await page.keyboard.press('Escape');
+    check('Escape closes the field', (await page.locator('.column-title .title-input').count()) === 0);
+  } else {
+    check('a click on a title opens a field holding it', true, 'skipped: every column is a bucket');
+  }
+
   // --- Filters ride in the URL too.
   await page.fill('#search', 'the'); await page.keyboard.press('Enter');
   await page.selectOption('.filterbar select >> nth=0', 'issue');
@@ -210,6 +254,11 @@ try {
   await page.reload(); await page.waitForSelector('.toolbar');
   check('a reload keeps the search and filters',
     (await page.inputValue('#search')) === 'the' && (await page.locator('.card').count()) === shown);
+  await page.click('.filterbar .search-clear');
+  check("the search's × empties it and keeps the cursor there",
+    (await page.inputValue('#search')) === '' && await page.evaluate(() => document.activeElement?.id === 'search')
+    && !('q' in await query()) && (await page.locator('.filterbar .search-clear').count()) === 0);
+  await page.keyboard.press('Escape');
   await page.click('.filterbar .clear');
   check('Clear goes once nothing is on', (await page.locator('.filterbar .clear').count()) === 0);
   check('clearing them clears the query', !('q' in await query()) && !('kind' in await query()), await query());
@@ -359,12 +408,26 @@ try {
       await page.keyboard.press('2'); await settle();
       await page.keyboard.press('2'); await settle();
       check('number keys walk down a column', (await focusedCard())?.trim() === start[2], [start.slice(0, 3), await focusedCard()]);
+      await page.keyboard.press('.'); await settle();
+      check('. goes back to the last card moved', (await focusedCard())?.trim() === start[1], [start[1], await focusedCard()]);
       await page.keyboard.press('z'); await settle();
       await page.keyboard.press('z'); await settle();
       check('and z puts them back', JSON.stringify((await first()).slice(0, 3)) === JSON.stringify(start.slice(0, 3)), await first());
     } else {
       note('walk down a column', 'first column too short; skipped');
     }
+  }
+
+  // --- A drop leaves the dragged card focused, where a key would walk on to the next.
+  if ((await page.locator('.column').count()) >= 2 && (await page.locator('.column:first-child .card').count()) >= 2) {
+    const card = page.locator('.column:first-child .card').first();
+    const number = (await card.locator('.card-facts a').textContent()).trim();
+    await card.click(); await settle();
+    await card.dragTo(page.locator('.column:nth-child(2)')); await settle();
+    check('a dragged card stays focused after the drop', (await focusedCard())?.trim() === number, [number, await focusedCard()]);
+    await page.keyboard.press('z'); await settle();
+  } else {
+    note('drag keeps focus', 'fewer than two columns, or a short first column; skipped');
   }
 
   // --- The card panel's buttons, where this build has them.
@@ -442,13 +505,26 @@ try {
   check('every link to a board carries the token', await page.$$eval('a.repo, table.milestones a.title', (e, t) => e.length > 0 && e.every((a) => a.href.endsWith(t) && /\/r\/[^/]+\/[^/]+\//.test(a.href)), token));
   await page.fill('header.top input[type="search"]', 'zzz-no-such-repo'); await settle();
   check('the filter narrows the milestones', (await page.locator('table.milestones tbody tr').count()) === 0);
-  await page.fill('header.top input[type="search"]', ''); await settle();
+  await page.click('header.top .search-clear'); await settle();
+  check("the filter's × empties it", (await page.inputValue('header.top input[type="search"]')) === '' && (await page.locator('table.milestones tbody tr').count()) > 0);
   const fixes = page.locator('.fixes button:text-is("Set a date…")').first();
   if (await fixes.count()) {
     await fixes.click(); await page.waitForTimeout(200);
     check('a fix opens its dialog', /^Due date for/.test(await page.textContent('.picker-head')));
     await page.keyboard.press('Escape'); await settle();
     check('and Escape closes it', (await page.locator('.overlay').count()) === 0);
+  }
+  // A milestone's ✎ renames it in the same dialog a rename finding opens; a bucket has none.
+  check('no bucket has a ✎', (await page.locator('tr.bucket button.rename').count()) === 0);
+  const pencil = page.locator('table.milestones button.rename:not([disabled])').first();
+  if (await pencil.count()) {
+    const name = await pencil.locator('xpath=preceding-sibling::a[1]').textContent();
+    await pencil.click(); await page.waitForTimeout(200);
+    check("a milestone's ✎ opens the rename dialog, holding its title",
+      /^Rename /.test(await page.textContent('.picker-head')) && (await page.inputValue('.overlay input')) === name, name);
+    await page.keyboard.press('Escape'); await settle();
+  } else {
+    check("a milestone's ✎ opens the rename dialog, holding its title", true, 'skipped: no milestone here but buckets');
   }
   await shot('home');
   await page.click('header.top nav a:text-is("My pull requests")');

@@ -151,7 +151,8 @@ what to run.
 
 **The home page** lists every open milestone of the tracked repos by due date, overdue first,
 then the standing buckets, with open and closed counts, open pull requests and how far along
-each is. A repo's name opens its board; a milestone's title opens the board on that milestone.
+each is. A repo's name opens its board; a milestone's title opens the board on that milestone, and the
+✎ beside it renames it (a standing bucket has none: it keeps its name).
 Below that, **To triage** counts what is on no milestone, or parked on Needs triage, in each
 repo, and **To fix** lists what is wrong with a milestone, grouped by the fix:
 
@@ -216,16 +217,17 @@ double-click a card to open it again on that card.
 There are three ways to move a card, and they are the same write:
 
 - **Keys**: `j`/`k` and `h`/`l` move the focus; `1`–`9` send the focused card to that column and
-  `0` takes it off its milestone; `space` selects, and then a key moves the whole selection; `z`
+  `0` takes it off its milestone, and the focus moves on to the card below, so a run of keys walks
+  down a column; `.` goes back to the last card changed; `space` selects, and then a key moves the whole selection; `z`
   (or ⌘Z, or **↶ Undo** in the top bar, whose tooltip says what it would undo) undoes the last
   change, then the one before, and opens the card panel on the card it put back; `o` opens the card on GitHub; `r` (or ↻ in the pane) reads it from GitHub again,
   without the rest of the repo, and takes it off the board if it has closed or merged; `/` searches.
-- **Drag** a card, or a selection, onto a column.
+- **Drag** a card, or a selection, onto a column. The card dragged stays focused, wherever it lands.
 - **`m`** opens a picker over every milestone in the repo, open or closed, for when there are more
   than nine or you want a new one. It asks before reopening a closed milestone or creating one.
 
 Moving a pull request also moves the open issues it closes that nobody has placed yet, as the
-`triage` walk does. A column's due date is a button: click it to change the date.
+`triage` walk does. A column's title and due date are buttons: click the title to rename the milestone (a standing bucket keeps its name), and the date to change it. The ↗ beside the title opens the milestone on GitHub. **+ New milestone**, after the last column, makes a milestone and shows it; given the title of one the repo already has, it shows that one instead, and asks before reopening a closed one.
 
 The same keys reach the rest of a card: `p` sets its priority and `e` its effort, `L` toggles
 labels, `t` retitles it, `c` comments, and `x` closes or reopens it. Priority and effort are

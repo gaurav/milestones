@@ -44,6 +44,8 @@ export const picked = signal<ColumnId | null>(null);
 export const dimension = signal<DimKind>('milestone');
 export const groupBy = signal<DimKind[]>([]);
 export const focused = signal<number | null>(null);
+/** The card the last change made here was asked of, for `.` to go back to. */
+export const lastChanged = signal<number | null>(null);
 export const selected = signal<Set<number>>(new Set());
 /** Which dialog is open: the milestone picker, or the editor for one kind. */
 export const modal = signal<Kind | 'ask' | null>(null);
@@ -346,6 +348,8 @@ async function submit(moves: Move[], undoable = true, advance = true): Promise<b
       const card = m.kind === dimension.value ? cards.value.get(m.issue) : undefined;
       if (card && !columnShown(currentColumn(card))) toggleColumn(currentColumn(card));
     }
+    // The card asked about, not the last action made: a moved pull request's issues come after it.
+    if (made.length) lastChanged.value = moves[0]!.issue;
     if (undoable) remember(made);
     if (readOnly.value && made.length && !warned) {
       warned = true;
@@ -406,8 +410,20 @@ export async function undo() {
   focused.value = issue;
   trayOpen.value = false;
   detailOpen.value = true;
-  const inView = visibleColumns.value.some((id) => grouped.value.get(id)?.some((c) => c.number === issue));
-  say(`Undone: ${batch.what}${inView ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
+  say(`Undone: ${batch.what}${inView(issue) ? '' : `. #${issue} is not in view: its column is hidden, or a filter hides it.`}`);
+}
+
+/** Focus the card the last change was made to, which a key move will have walked away from. */
+export function focusLastChanged() {
+  const issue = lastChanged.value;
+  if (issue === null) { say('Nothing changed yet.'); return; }
+  focused.value = issue;
+  if (!inView(issue)) say(`#${issue} is not in view: its column is hidden, or a filter hides it.`);
+}
+
+/** Whether a card is on show: in a shown column, and not hidden by a filter. */
+export function inView(issue: number): boolean {
+  return visibleColumns.value.some((id) => grouped.value.get(id)?.some((c) => c.number === issue));
 }
 
 export async function resolve(ids: number[], decision: 'accept' | 'reject') {
@@ -449,12 +465,25 @@ export async function revert(id: number) {
 
 /** Move to a milestone by title, making it or (after asking) reopening it first. */
 export async function moveToTitle(issues: number[], title: string) {
+  const milestone = await openMilestone(title, `move ${issues.length === 1 ? 'this' : `these ${issues.length}`} there`);
+  if (milestone) await move(issues, milestone.number);
+}
+
+/** Ask for a title and show that milestone's column, making it or (after asking) reopening it. */
+export async function newMilestone() {
+  const title = prompt('New milestone:')?.trim();
+  if (title) await openMilestone(title, 'show it', false);
+}
+
+/** The open milestone of that title, shown as a column: made if there is none (after asking,
+ *  unless `ask` is false), reopened if it is closed (always after asking). */
+async function openMilestone(title: string, then: string, ask = true): Promise<Milestone | undefined> {
   const existing = [...milestones.value.values()].find((m) => m.title.toLowerCase() === title.toLowerCase());
   let reopen = false;
   if (existing?.state === 'closed') {
-    if (!confirm(`'${existing.title}' is closed. Reopen it and move ${issues.length === 1 ? 'this' : `these ${issues.length}`} there?`)) return;
+    if (!confirm(`'${existing.title}' is closed. Reopen it and ${then}?`)) return;
     reopen = true;
-  } else if (!existing && !confirm(`Create a new milestone called '${title}'?`)) {
+  } else if (!existing && ask && !confirm(`Create a new milestone called '${title}'?`)) {
     return;
   }
   try {
@@ -464,15 +493,15 @@ export async function moveToTitle(issues: number[], title: string) {
       board.value = { ...board.value, columns: [...board.value.columns, milestone.number] };
     }
     if (!shown.value.includes(milestone.number)) shown.value = [...shown.value, milestone.number];
-    await move(issues, milestone.number);
+    return milestone;
   } catch (error) {
     say((error as Error).message);
   }
 }
 
-export async function setDue(number: number, due: string | null) {
+export async function fixMilestone(number: number, change: { title?: string; due?: string | null }) {
   try {
-    const milestone = await api.setDue(number, due);
+    const milestone = await api.fixMilestone(number, change);
     milestones.value = new Map(milestones.value).set(milestone.number, milestone);
   } catch (error) {
     say((error as Error).message);

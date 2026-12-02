@@ -1,5 +1,8 @@
 /* The home page. Over ui/shared/base.css and pages.css. */
 a.title { font-weight: 600; }
+button.rename { border: none; background: none; padding: 0 0.25rem; color: var(--muted); opacity: 0.5; }
+tr:hover button.rename:not(:disabled), button.rename:focus-visible { opacity: 1; }
+button.rename:hover:not(:disabled) { color: var(--accent); }
 tr.bucket a.title { font-weight: normal; color: var(--ink); }
 /* A standing bucket's title is coloured only while it holds work, down the same ramp as a due
    date: an empty "Needed soon" is not an alarm. */
