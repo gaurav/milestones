@@ -359,12 +359,22 @@ the constants — the board has its own fetch (`board/data.py`), because a card 
   lets `step` and `nextFocus` ignore grouping; `sections` cuts that list into headed runs for
   drawing. `submit` in `ui/shared/state.ts` moves the focus on when a change takes the focused card
   out of its column, in any view.
-- The page's layout (view, grouping, ticked milestones) is saved through `POST /api/v1/view` into
+- Which cards and columns are on show is three signals in `ui/shared/state.ts`, and they are
+  not interchangeable. `picked` is the Milestone dropdown: one milestone or all, and through
+  `scope` it narrows the *cards* in every view (`inView`). `shown` is the milestone columns
+  ticked under Columns, and `hidden` the levels unticked there in the priority and effort views;
+  both only decide which *columns are drawn* (`columnShown`, `visibleColumns`), and a card in an
+  undrawn column is still in `grouped`. Columns is disabled where the ticks would show nothing:
+  the milestone view with a milestone picked. The ticks are not also the scope, because narrowing
+  to one milestone would then mean unticking every other one.
+  `submit` ticks a column that a move puts a card in. Don't name a class `columns`: that is the
+  board's row of columns, with `overflow-x: auto`, and a menu inside one is clipped.
+- The page's layout (view, grouping, picked milestone, ticked columns) is saved through `POST /api/v1/view` into
   the state file, not `localStorage`: a run can land on another port (8377 taken), which a
   browser treats as a new origin. `initialView` in `logic.ts` decides precedence: flags, then saved, then defaults.
   The flags arrive in the URL's query string (`server.board_query`), and the page writes the query
   back as the view changes (`viewQuery`, from `rememberView`), so "flags" on a reload means the
-  view as it was left. `by` and `group` are always written, never left to the saved view, since
+  view as it was left. `by`, `group` and `milestone` (and `hide`, off the milestone view) are always written, never left to the saved view, since
   the POST may still be in flight when the page reloads; a new view setting that a flag can set
   needs the same. The filters and the search are in the query too, and nowhere else: they are
   not part of the saved view, so they last for the tab. Only the token is in the fragment, and it stays there: it is what lets a

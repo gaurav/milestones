@@ -696,12 +696,19 @@ def test_the_view_is_remembered_between_runs(monkeypatch, tmp_path):
     board = make_board(monkeypatch, [], state_file=state)
     assert board.snapshot()["view"] == {}
     view = {"by": "priority", "group": ["effort"], "shown": [0, 1]}
-    assert board.set_view({**view, "extra": "dropped"}) == {**view, "detail": True}
-    view = {**view, "detail": False}
-    assert board.set_view(view) == view
+    whole = {"picked": None, "hidden": {"priority": [], "effort": []}}
+    assert board.set_view({**view, "extra": "dropped"}) == {**view, "detail": True, **whole}
+    # The one milestone it is narrowed to (0 is "no milestone"), and the columns unticked in
+    # the other two views, where 0 is the unset column.
+    view = {**view, "detail": False, "picked": 0, "hidden": {"priority": [0, "Low"], "effort": []}}
+    assert board.set_view({**view, "hidden": {"priority": [0, "Low"]}}) == view
+    ok = {"by": "priority", "group": [], "shown": []}
     for bad in ({"by": "labels", "group": [], "shown": []}, {"by": "priority", "group": ["x"], "shown": []},
                 {"by": "priority", "group": [], "shown": ["Soon"]}, {"by": "priority", "group": [], "shown": [True]},
-                {"by": "priority", "group": [], "shown": [], "detail": "no"}, {}):
+                {"by": "priority", "group": [], "shown": [], "detail": "no"}, {},
+                {**ok, "picked": "Soon"}, {**ok, "picked": True}, {**ok, "hidden": []},
+                {**ok, "hidden": {"priority": "Low"}}, {**ok, "hidden": {"effort": [1]}},
+                {**ok, "hidden": {"effort": [False]}}):
         with pytest.raises(server.Refused):
             board.set_view(bad)
     assert make_board(monkeypatch, [], state_file=state).snapshot()["view"] == view

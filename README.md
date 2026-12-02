@@ -193,7 +193,7 @@ arrive, newest first, which takes up to a minute for several hundred issues. If 
 failing on part of it, the board shows what it has and says what is missing. After that it stays
 in the app, so coming back to it is instant. `milestones board` with
 no repo, from inside a checkout, takes that checkout's `origin`. `--from` chooses the columns shown to begin with (`none` is the issues with no
-milestone); the rest are under **Columns**, including any closed milestone that still has open
+milestone); the rest are under **Columns** in the filter row, including any closed milestone that still has open
 work on it.
 
 A card shows what has already been decided about it, wherever that was written down. Its title
@@ -276,8 +276,8 @@ changes what they are, and everything else stays the same: a number key, a drag,
 puts a card in a column, and that is written as the milestone, the priority or the effort. So a
 backlog can be triaged in passes:
 
-1. Tick the milestones you are working through under **Columns**. In the other two views that
-   selection is the scope: only those milestones' cards are sorted.
+1. Pick the milestone you are working through from the dropdown beside it. The board then holds
+   only that milestone's cards, whatever the columns are; *All milestones* brings the rest back.
 2. Switch to **Priority**. The first column, *No priority*, is the inbox; `1`–`4` send the focused
    card to Urgent, High, Medium or Low and move on to the next, so a pass is a run of keys down
    that column. Its count is what is left.
@@ -295,11 +295,17 @@ or else an older record read in the same terms (`Priority: Critical` under Urgen
 field's High under L), marked *from old label* or *from field*. Putting it in a column sets the
 standard label. Pull requests are sorted with the issues.
 
-The board opens the way you left it — the view, the grouping and the milestones ticked — unless
+**Columns**, at the end of the filter row, is which columns of the view in front of you are drawn:
+milestones in the milestone view, levels in the other two, each view keeping its own ticks. Untick
+*Medium* and *Low* to look only at what is urgent. It is greyed out in the milestone view while one
+milestone is picked, since that milestone's is then the only column. A card sent to a column that is unticked, by a
+key or a dialog, brings the column back.
+
+The board opens the way you left it — the view, the grouping, the milestone picked and the columns ticked — unless
 you say otherwise: `milestones board --by priority --group effort`, or `--from`, wins. `p`, `e` and `m` still set
 priority, effort and milestone whatever the columns are.
 
-The address bar keeps up with all three as you change them, and with the search and the filters,
+The address bar keeps up with all of them as you change them, and with the search and the filters,
 so reloading the page shows the same cards in the same columns rather than what the command line
 asked for. The filters last only as long as the tab: the next time the board is opened it starts with none.
 

@@ -73,7 +73,7 @@ function Milestones({ data }: { data: Overview }) {
               <tr key={`${m.repo}#${m.number}`} class={m.bucket ? 'bucket' : ''}>
                 <td><Repo repo={m.repo} focus={m.focus} /></td>
                 <td>
-                  <a class={`title${m.bucket && work(m) ? ` bucket-${m.title.toLowerCase().replace(/\W+/g, '-')}` : ''}`} href={link(boardPath(m.repo, { from: [m.title] }))} title="Open the board on this milestone">{m.title}</a>
+                  <a class={`title${m.bucket && work(m) ? ` bucket-${m.title.toLowerCase().replace(/\W+/g, '-')}` : ''}`} href={link(boardPath(m.repo, { milestone: m.title }))} title="Open the board on this milestone">{m.title}</a>
                   {m.flags.map((flag) => <span key={flag} class={`chip flag ${flag}`}>{flag}</span>)}
                 </td>
                 <td><Due due={m.due} today={data.today} /></td>
@@ -130,7 +130,7 @@ function Findings({ data }: { data: Overview }) {
                 {group.map((f) => (
                   <tr key={`${f.repo}#${f.number}`}>
                     <td><Repo repo={f.repo} /></td>
-                    <td><a class="title" href={link(boardPath(f.repo, { from: [f.title] }))}>{f.title}</a> <a class="out" href={f.url} target="_blank" rel="noreferrer" title="This milestone on GitHub">↗</a></td>
+                    <td><a class="title" href={link(boardPath(f.repo, { milestone: f.title }))}>{f.title}</a> <a class="out" href={f.url} target="_blank" rel="noreferrer" title="This milestone on GitHub">↗</a></td>
                     <td class="muted">{f.issues} issue{f.issues === 1 ? '' : 's'}{f.prs ? `, ${f.prs} PR${f.prs === 1 ? '' : 's'}` : ''}{f.detail ? ` · ${f.detail}` : ''}</td>
                     <td><Fixes f={f} /></td>
                   </tr>

@@ -130,7 +130,7 @@ try {
   check('columns open grouped, each heading with a bar and a part per dimension', groupHeads.length > 0 && groupHeads.every((h) => h.bar && h.parts.length === 2), groupHeads[0]);
   check("a heading's parts are coloured, not the grey of its count", groupHeads.every((h) => h.parts.every((c) => c !== h.muted)), groupHeads[0]);
   await page.click('.segmented button:has-text("Priority")');
-  await page.selectOption('.toolbar > select', 'effort');
+  await page.selectOption('.toolbar > select.group', 'effort');
   let q = await query();
   check('by and group are written to the query', q.by === 'priority' && q.group === 'effort', q);
   await page.click('.segmented button:has-text("Milestone")');
@@ -154,6 +154,47 @@ try {
   check('a reload keeps none ticked', (await page.locator('.column').count()) === 0);
   await menu('Columns'); await page.click('.menu-actions button:has-text("All")'); await page.keyboard.press('Escape');
   check('all ticked drops from=', !(await search()).includes('from='), await search());
+
+  // --- The Milestone dropdown narrows the board to one milestone, whatever the columns are.
+  {
+    const picker = '.toolbar > select.milestone';
+    const options = await page.$$eval(`${picker} option`, (e) => e.map((o) => [o.value, o.textContent]));
+    check('the top bar offers every milestone, after all of them', options[0][1] === 'All milestones' && options.length === all.length + 1, options.map((o) => o[1]));
+    // The fullest one, so that there are cards to look at.
+    const [value, count] = options.slice(1).map(([v, text]) => [v, Number(/\((\d+)\)$/.exec(text)?.[1] ?? 0)]).sort((x, y) => y[1] - x[1])[0];
+    await page.selectOption(picker, value); await settle();
+    check('picking a milestone leaves its one column, with nothing to hide it by',
+      (await page.locator('.column').count()) === 1 && (await page.locator('.column .hide').count()) === 0, await heads());
+    check('and it is in the query', (await query()).milestone !== '' && !('from' in await query()), await query());
+    check('Columns is off while the one column is the picked milestone\'s', await page.isDisabled('.filterbar .menu > button'));
+    await page.click('.segmented button:has-text("Priority")'); await settle();
+    check("the priority view holds that milestone's cards and no others", (await page.locator('.card').count()) === count, [await page.locator('.card').count(), count]);
+
+    // Columns is the view's own, down with the filters: here it lists the levels.
+    const shown = (title) => heads().then((h) => h.some((t) => t.startsWith(title)));
+    check('and on again in a view the milestone does not decide the columns of', await page.isEnabled('.filterbar .menu > button'));
+    check('Columns is in the filter bar, not the top bar', (await page.locator('.filterbar .menu').count()) === 1 && (await page.locator('.toolbar .menu > button:has-text("Columns")').count()) === 0);
+    await menu('Columns');
+    await page.click('.menu-body label:has-text("Low") input'); await shot('milestone-picked');
+    await page.keyboard.press('Escape'); await settle();
+    check('an unticked level goes, and is in the query', !(await shown('Low')) && (await query()).hide === 'Low', await query());
+    check('and Columns is marked as a filter that is on', (await page.locator('.filterbar .column-ticks.narrowed').count()) === 1);
+    await page.reload(); await page.waitForSelector('.column');
+    check('a reload keeps the milestone and the hidden level', (await page.inputValue(picker)) === value && !(await shown('Low')), [await page.inputValue(picker), await heads()]);
+    if (await page.locator('.column:first-child .card').count()) {
+      // 4 is Low: a card sent to a column that is hidden brings the column back.
+      await page.click('.column:first-child .card >> nth=0'); await settle();
+      await page.keyboard.press('4'); await settle();
+      check('a card sent to a hidden column shows the column', (await shown('Low')) && (await query()).hide === '', await query());
+      await page.keyboard.press('z'); await settle();
+    } else {
+      note('show a hidden column', 'nothing without a priority on that milestone; skipped');
+      await menu('Columns'); await page.click('.menu-actions button:has-text("All")'); await page.keyboard.press('Escape');
+    }
+    await page.click('.segmented button:has-text("Milestone")');
+    await page.selectOption(picker, ''); await settle();
+    check('all milestones brings the ticked columns back', JSON.stringify(await heads()) === JSON.stringify(all), await heads());
+  }
 
   // --- A column's hide button is on its title line, not beside the due date it once seemed to clear.
   check("a column's × is on its title line",
