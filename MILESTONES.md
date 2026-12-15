@@ -37,6 +37,12 @@ Buckets are undated. A bucket gets a due date only while it is urgent — say, w
 need contacting by a certain day — and loses it again once the urgent work is done. A bucket still
 past its date means exactly that: an urgent thing has been missed.
 
+`Critical` and `Upstream` may instead carry a rolling date: the next day set aside to work through
+them, fixing what is critical or sending every upstream report in one go. Issues collect on the
+bucket in between, and once that day's work is done the date moves on to the next such day rather
+than being removed. Past due means the same here as on any other bucket: the day came and the work
+on it was not done.
+
 A bucket is never closed or deleted, even when it is empty. A closed bucket drops out of sight, and
 then nothing can be triaged into it.
 
