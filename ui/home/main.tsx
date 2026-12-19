@@ -9,7 +9,7 @@ import { boardPath } from '../shared/api.ts';
 import { dateChoices, dueness } from '../shared/app.ts';
 import type { Finding, FindingKind, MilestoneRow, Overview, Rollover } from '../shared/app.ts';
 import { SearchBox } from '../shared/search.tsx';
-import { Toast, Top, api, fatal, follow, info, link, say } from '../shared/pages.tsx';
+import { Toast, Top, api, fatal, follow, info, link, refreshSection, say } from '../shared/pages.tsx';
 
 const section = follow<Overview>('overview', () => api.overview());
 const overview = computed(() => section.value.data);
@@ -271,7 +271,7 @@ function RolloverDialog({ f, data }: { f: Finding; data: Overview }) {
 function Home() {
   if (fatal.value) return <p class="fatal">{fatal.value}</p>;
   const data = overview.value;
-  const refresh = () => { api.refresh(['overview']).catch((e: Error) => say(e.message)); };
+  const refresh = () => refreshSection('overview', section);
   const open = dialog.value;
   return (
     <>

@@ -8,7 +8,7 @@ import { boardPath } from '../shared/api.ts';
 import { PR_FLAGS, prsQuery } from '../shared/app.ts';
 import type { PrFlag, PullRequest } from '../shared/app.ts';
 import { SearchBox } from '../shared/search.tsx';
-import { Toast, Top, api, fatal, follow, link, say } from '../shared/pages.tsx';
+import { Toast, Top, api, fatal, follow, link, refreshSection, say } from '../shared/pages.tsx';
 
 const LABELS: Record<PrFlag, string> = { assigned: 'assigned', review_requested: 'to review', mentions: 'mentions' };
 const HINTS: Record<PrFlag, string> = { assigned: 'Also the ones assigned to you', review_requested: 'Also the ones waiting on your review', mentions: 'Also the ones that mention you' };
@@ -60,7 +60,7 @@ function Table({ rows, milestone }: { rows: PullRequest[]; milestone: boolean })
 function Prs() {
   if (fatal.value) return <p class="fatal">{fatal.value}</p>;
   const data = section.value.data;
-  const refresh = () => { api.refresh(['prs']).catch((e: Error) => say(e.message)); };
+  const refresh = () => refreshSection('prs', section);
   const of = (group: PullRequest['group']) => shown.value.filter((p) => p.group === group);
   const tracked = of('tracked');
   const todo = tracked.filter((p) => !p.milestone);

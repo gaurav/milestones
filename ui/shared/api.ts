@@ -87,6 +87,8 @@ export interface BoardData {
   loading?: Record<string, never>;
   /** While the cards are still arriving; null once the read has ended. */
   filling?: Filling | null;
+  /** While a read of the whole repo is under way, `filling` or not. */
+  reading?: boolean;
   gaps?: Gap[];
   error?: string | null;
   /** From a refresh only: the cards it found closed, merged or gone, and took off the board. */

@@ -13,7 +13,7 @@ import {
 } from '../shared/logic.ts';
 import type { ColumnId, DimKind } from '../shared/logic.ts';
 import {
-  actions, board, cards, filling, gaps, reading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, focusLastChanged, groupBy, grouped, inView,
+  actions, board, cards, filling, gaps, reading, rereading, token, change, columnShown, columnTitle, columns, cycleDimension, detailOpen, dimension, discardPlan, fatal, filters, focused, focusLastChanged, groupBy, grouped, inView,
   layout, loading, milestoneColumns, milestones, modal, move, moveToTitle, notify, openSuggestions, pending, place,
   pickMilestone, picked, planInfo, readOnly, reviewPlan, refresh, refreshCards, refreshing, resolve, retry, revert, scope, selectAll, selected, setDimension, fixMilestone, newMilestone, start, step,
   targets, tickColumns, toast, toggleColumn, toggleSelected, totals, trayOpen, undo, undoStack, visibleColumns,
@@ -905,7 +905,7 @@ function Toolbar() {
         <button class={openSuggestions.value.length ? 'has-suggestions' : ''} onClick={() => { trayOpen.value = !trayOpen.value; }} title="What the board's rules and your agents propose (s)">
           Suggestions ({openSuggestions.value.length})
         </button>
-        <button class="refresh" onClick={refresh} title="Read everything from GitHub again">{readingLabel()}</button>
+        <button class="refresh" disabled={busyReading()} onClick={refresh} title="Read everything from GitHub again">{readingLabel()}</button>
         <Menu name="keys" align="right" label="?" title="Keys">
           <div class="keys">
             <div><kbd>j</kbd> <kbd>k</kbd> down, up</div><div><kbd>h</kbd> <kbd>l</kbd> column left, right</div>
@@ -929,7 +929,12 @@ function Toolbar() {
 function readingLabel(): string {
   const f = filling.value;
   if (f) return f.total === null ? 'Reading…' : `Reading ${f.what === 'issues' ? 'issues' : 'pull requests'} ${f.seen}/${f.total}…`;
-  return loading.value ? 'Reading…' : 'Refresh';
+  return rereading.value || loading.value ? 'Refreshing…' : 'Refresh';
+}
+
+/** A read is under way, so Refresh would only queue another: the button is off until it ends. */
+function busyReading(): boolean {
+  return rereading.value || loading.value || filling.value !== null;
 }
 
 /** What the last read couldn't get. The board shows what it has; what it lacks is said here,
@@ -944,7 +949,7 @@ function GapsBanner() {
     <div class="banner rehearsal">
       <strong>Not everything was read.</strong> GitHub failed reading {said.join('; ')}, so they are
       not shown, and a pull request moved now carries only the issues that are.
-      <button onClick={refresh}>Refresh</button>
+      <button disabled={busyReading()} onClick={refresh}>{busyReading() ? 'Refreshing…' : 'Refresh'}</button>
     </div>
   );
 }

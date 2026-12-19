@@ -104,6 +104,18 @@ try {
   check('the board shows while its cards are still being read', /^Reading/.test(label), label);
   await page.waitForFunction(() => document.querySelector('header .refresh')?.textContent === 'Refresh', null, { timeout: 120000 });
   check('and fills in to every card', (await page.locator('.card').count()) > 0);
+  // Refresh answers at once and reads in the background: the button must say so from the
+  // click, not fall back to Refresh until the first page of cards arrives.
+  await page.click('header .refresh');
+  {
+    const [off, said] = await page.$eval('header .refresh', (b) => [b.disabled, b.textContent]);
+    check('Refresh is off and says so from the click', off && said !== 'Refresh', said);
+  }
+  await page.waitForFunction(() => {
+    const b = document.querySelector('header .refresh');
+    return b?.textContent === 'Refresh' && !b.disabled;
+  }, null, { timeout: 120000 });
+  check('and comes back once the read ends', true);
 
   // --- The tab's icon counts the board's open pull requests, or its issues if it has none.
   const iconText = (href) => /<text[^>]*>([^<]*)<\/text>/.exec(decodeURIComponent(href ?? ''))?.[1];
@@ -502,6 +514,13 @@ try {
   await page.waitForFunction(() => !document.querySelector('header.top .refresh')?.disabled, null, { timeout: 90000 });
   check('then the answer read from GitHub replaces it', (await page.locator('table.milestones tbody tr').count()) > 0 && /as of just now/.test(await page.textContent('header.top .age')), await page.textContent('header.top .age'));
   check('and the fixes are offered', await page.$$eval('.fixes button', (e) => e.every((b) => !b.disabled)));
+  await page.click('header.top .refresh');
+  {
+    const [off, said] = await page.$eval('header.top .refresh', (b) => [b.disabled, b.textContent]);
+    check("home's Refresh is off and says Refreshing… from the click", off && said === 'Refreshing…', said);
+  }
+  await page.waitForFunction(() => !document.querySelector('header.top .refresh')?.disabled, null, { timeout: 90000 });
+  check('and comes back once the read ends', (await page.textContent('header.top .refresh')) === 'Refresh');
   check('every link to a board carries the token', await page.$$eval('a.repo, table.milestones a.title', (e, t) => e.length > 0 && e.every((a) => a.href.endsWith(t) && /\/r\/[^/]+\/[^/]+\//.test(a.href)), token));
   await page.fill('header.top input[type="search"]', 'zzz-no-such-repo'); await settle();
   check('the filter narrows the milestones', (await page.locator('table.milestones tbody tr').count()) === 0);

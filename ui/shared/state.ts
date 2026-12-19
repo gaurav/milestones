@@ -22,6 +22,9 @@ export const loading = signal(true);
 export const reading = signal('');
 /** How far a read of the cards has got, while one is under way; null once it has ended. */
 export const filling = signal<Filling | null>(null);
+/** A read of the whole repo is under way: set on the click, so Refresh can't be pressed twice,
+ *  and cleared by the snapshot that ends the read. */
+export const rereading = signal(false);
 /** What the last read couldn't get: the board shows what it has, and says so. */
 export const gaps = signal<Gap[]>([]);
 export const fatal = signal('');
@@ -148,6 +151,7 @@ function say(message: string) {
 function take(data: BoardData, first: boolean) {
   board.value = data;
   filling.value = data.filling ?? null;
+  rereading.value = data.reading ?? false;
   gaps.value = data.gaps ?? [];
   cards.value = new Map(data.cards.map((c) => [c.number, c]));
   milestones.value = new Map(data.milestones.map((m) => [m.number, m]));
@@ -293,9 +297,13 @@ export async function refreshCards(numbers: number[]) {
 
 /** Read the whole repo again. The answer comes at once, and the cards after it, as events. */
 export async function refresh() {
-  loading.value = true;
-  try { take(await api.refresh(), false); } catch (error) { say((error as Error).message); }
-  loading.value = false;
+  rereading.value = true;
+  try {
+    take(await api.refresh(), false);
+  } catch (error) {
+    rereading.value = false;
+    say((error as Error).message);
+  }
 }
 
 /** Record an action, and make its card show what the latest action of that kind says. */

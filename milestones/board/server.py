@@ -191,13 +191,8 @@ class Board:
             self.reading = True
 
         def read():
-            while True:
-                self.load()
-                with self.lock:
-                    if not self.again:
-                        self.reading = False
-                        return
-                    self.again = False
+            while self.load():
+                pass
         threading.Thread(target=read, daemon=True).start()
 
     def summary(self) -> str:
@@ -210,11 +205,12 @@ class Board:
 
     # --- state ---------------------------------------------------------------------------
 
-    def load(self) -> None:
+    def load(self) -> bool:
         """One read of the repo, in this thread: its milestones, labels and fields first, after
         which the board is ready to show, then its cards a page at a time, each sent to the
         pages as a `cards` event. Never raises: the outcome is the board's status and gaps,
-        and a `reload` event at the start and the end."""
+        and a `reload` event at the start and the end. True if another read was asked for
+        meanwhile and should follow."""
         began = time.monotonic()
         first = not self.ready.is_set()
         say(f"Reading the issues and pull requests in {self.requested} …")
@@ -230,8 +226,7 @@ class Board:
                 else:
                     self.status, self.error = "failed", why
             say(f"{self.requested} could not be read: {why}", "error")
-            self._finished(first)
-            return
+            return self._finished(first)
         with self.lock:
             self.repo = frame["repo"]
             self.milestones = {m["number"]: m for m in frame["milestones"]}
@@ -278,7 +273,7 @@ class Board:
         say(f"{self.repo}: {self.summary()}  ({seconds(began)})"
             + ("; incomplete, Refresh to try again" if self.gaps else ""),
             "warn" if self.gaps else None)
-        self._finished(first)
+        return self._finished(first)
 
     def _take_page(self, page: dict, seen: set[int], began: float) -> None:
         """Put one page of cards on the board and tell the pages."""
@@ -296,11 +291,18 @@ class Board:
                        "suggestions": [s for s in changed if s["status"] != "rejected"]}
         self.publish("cards", payload)
 
-    def _finished(self, first: bool) -> None:
+    def _finished(self, first: bool) -> bool:
+        """End a read: say so, and whether another was asked for while it ran. `reading` goes
+        false here, before the `reload` event, so the snapshot a page fetches on that event
+        already says the read is over and its Refresh button comes back."""
+        with self.lock:
+            again, self.again = self.again, False
+            self.reading = again
         self.ready.set()
         self.publish("reload", {})
         if first:
             self.on_ready(self)
+        return again
 
     def _reapply(self, cards: dict[int, dict], since: float | None = None) -> None:
         """What this session changed and GitHub hasn't confirmed is still the truth here: a
@@ -358,6 +360,9 @@ class Board:
                 # How far a read of the cards has got, while one is under way; and what the
                 # last one couldn't read.
                 "filling": self.filling,
+                # Whether a read of the whole repo is under way, before its cards start
+                # arriving as well as after.
+                "reading": self.reading,
                 "gaps": list(self.gaps),
                 "permissions": "read" if self.read_only else "write",
                 "buckets": self.buckets,

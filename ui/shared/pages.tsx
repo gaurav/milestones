@@ -37,6 +37,17 @@ export function follow<T>(name: string, load: () => Promise<Section<T>>): Signal
   return section;
 }
 
+/** Read a section again. It shows as reading from the click, so Refresh can't be pressed twice
+ *  in the second or more before the app's first event about the read; that event, and the one
+ *  that ends the read, say the rest. */
+export function refreshSection<T>(name: string, section: Signal<Section<T>>) {
+  section.value = { ...section.value, refreshing: true };
+  api.refresh([name]).catch((error: Error) => {
+    section.value = { ...section.value, refreshing: false };
+    say(error.message);
+  });
+}
+
 /** The bar across the top of a page: where you are, how old what you are looking at is, and
  *  a way to read it again. */
 export function Top({ page, section, onRefresh, children }: {
@@ -56,7 +67,7 @@ export function Top({ page, section, onRefresh, children }: {
       <span class="age" title={at ? new Date(at).toLocaleString() : ''}>
         {error ? <span class="bad" title={error}>could not read GitHub · {at ? `showing ${age}` : 'nothing kept'}</span>
           : refreshing ? `${at && !fresh ? `${age} · ` : ''}reading GitHub…` : age}
-        <button class="refresh" disabled={refreshing} onClick={onRefresh} title="Read it from GitHub again">Refresh</button>
+        <button class="refresh" disabled={refreshing} onClick={onRefresh} title="Read it from GitHub again">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
       </span>
     </header>
   );
