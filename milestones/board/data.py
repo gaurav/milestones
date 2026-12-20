@@ -25,8 +25,8 @@ RETRY_WAITS = (2, 8, 30)
 # pull request that mentions an issue without closing it shows up, which
 # `closedByPullRequestsReferences` alone would miss.
 ISSUE_FIELDS = """
-      id number title url bodyHTML createdAt updatedAt
-      author { login } comments { totalCount }
+      id number title url bodyHTML createdAt lastEditedAt
+      author { login } comments(last: 1) { totalCount nodes { createdAt } }
       assignees(first: 10) { nodes { login } }
       labels(first: 50) { nodes { name color } }
       milestone { number }
@@ -57,8 +57,10 @@ query { repository(owner: "%(owner)s", name: "%(name)s") {
 """
 
 PR_FIELDS = """
-      id number title url bodyHTML createdAt updatedAt isDraft additions deletions
-      author { login } comments { totalCount }
+      id number title url bodyHTML createdAt lastEditedAt isDraft additions deletions
+      author { login } comments(last: 1) { totalCount nodes { createdAt } }
+      commits(last: 1) { nodes { commit { committedDate } } }
+      reviews(last: 1) { nodes { submittedAt } }
       assignees(first: 10) { nodes { login } }
       labels(first: 50) { nodes { name color } }
       milestone { number }
@@ -83,6 +85,25 @@ def _pr_ref(pr: dict) -> dict:
             "draft": pr["isDraft"], "url": pr["url"]}
 
 
+def activity(node: dict) -> str:
+    """When an issue or pull request last saw real work: the latest of its opening, its body's
+    last edit, its last comment and, for a pull request, its last review and last commit.
+    Not GitHub's `updatedAt`, which moves on a label, a milestone or an assignee too, so
+    that every move made on the board would make its card look fresh. GitHub no longer
+    says when a commit was pushed (`pushedDate` is null), so a push is its commit's
+    `committedDate`, which a rebase or an amend renews as a push would."""
+    def last(connection: str, *path: str):
+        nodes = (node.get(connection) or {}).get("nodes") or [None]
+        value = nodes[-1]
+        for key in path:
+            value = (value or {}).get(key)
+        return value
+    times = [node["createdAt"], node.get("lastEditedAt"), last("comments", "createdAt"),
+             last("reviews", "submittedAt"), last("commits", "commit", "committedDate")]
+    # ISO 8601 instants in UTC, all ending in Z, so they order as strings do.
+    return max(t for t in times if t)
+
+
 def _common(node: dict) -> dict:
     return {
         "id": node["id"],
@@ -91,7 +112,7 @@ def _common(node: dict) -> dict:
         "url": node["url"],
         "bodyHTML": node["bodyHTML"],
         "created": node["createdAt"],
-        "updated": node["updatedAt"],
+        "updated": activity(node),
         # A deleted account's issues come back with a null author.
         "author": (node.get("author") or {}).get("login"),
         "comments": node["comments"]["totalCount"],

@@ -116,7 +116,7 @@ has are exactly the ones a rename would 422 on. An optional bucket (`OPTIONAL_BU
 A closed standing bucket is invisible to the home page and to the `triage` menu, so nothing here
 may close or delete one. That invariant is enforced in five places: `setup` reopens;
 `core.rollover_plan` refuses both a closed destination and a closing rollover of a bucket;
-`server.checked_fix` refuses to close one and `server.checked_delete` to delete one; and
+`server.checked_fix` refuses to close or rename one (a renamed bucket is no longer a bucket) and `server.checked_delete` to delete one; and
 `milestone_problems` returns early for a bucket, so no `done`, `empty`, `rename` or `undated`
 finding is ever raised against one and the home page never offers those fixes. Add the guard
 when you add a path that could close a milestone. A closed milestone of any kind with work still
@@ -267,7 +267,9 @@ the constants — the board has its own fetch (`board/data.py`), because a card 
   type, and each value's `field` is a union too. `closedByPullRequestsReferences` misses a PR that
   mentions an issue without closing it; those come from `timelineItems(itemTypes:
   [CROSS_REFERENCED_EVENT])`. `projectItems { totalCount }` is readable without `read:project`;
-  a project's title and fields are not.
+  a project's title and fields are not. A card's `updated` is `data.activity`, not `updatedAt`
+  (which every label or milestone write moves); a commit's `pushedDate` is always null now, so
+  a push is read from the last commit's `committedDate`.
 - Taking an issue off its milestone is `PATCH` with `{"milestone": null}`, which needs
   `gh.api(body=...)` (`--input -`); `-F milestone=null` sends the string.
 - There is no browser tool in an agent session unless the Chrome extension is connected.

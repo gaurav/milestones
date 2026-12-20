@@ -191,13 +191,8 @@ class Board:
             self.reading = True
 
         def read():
-            while True:
-                self.load()
-                with self.lock:
-                    if not self.again:
-                        self.reading = False
-                        return
-                    self.again = False
+            while self.load():
+                pass
         threading.Thread(target=read, daemon=True).start()
 
     def summary(self) -> str:
@@ -210,11 +205,12 @@ class Board:
 
     # --- state ---------------------------------------------------------------------------
 
-    def load(self) -> None:
+    def load(self) -> bool:
         """One read of the repo, in this thread: its milestones, labels and fields first, after
         which the board is ready to show, then its cards a page at a time, each sent to the
         pages as a `cards` event. Never raises: the outcome is the board's status and gaps,
-        and a `reload` event at the start and the end."""
+        and a `reload` event at the start and the end. True if another read was asked for
+        meanwhile and should follow."""
         began = time.monotonic()
         first = not self.ready.is_set()
         say(f"Reading the issues and pull requests in {self.requested} …")
@@ -230,8 +226,7 @@ class Board:
                 else:
                     self.status, self.error = "failed", why
             say(f"{self.requested} could not be read: {why}", "error")
-            self._finished(first)
-            return
+            return self._finished(first)
         with self.lock:
             self.repo = frame["repo"]
             self.milestones = {m["number"]: m for m in frame["milestones"]}
@@ -278,7 +273,7 @@ class Board:
         say(f"{self.repo}: {self.summary()}  ({seconds(began)})"
             + ("; incomplete, Refresh to try again" if self.gaps else ""),
             "warn" if self.gaps else None)
-        self._finished(first)
+        return self._finished(first)
 
     def _take_page(self, page: dict, seen: set[int], began: float) -> None:
         """Put one page of cards on the board and tell the pages."""
@@ -296,11 +291,18 @@ class Board:
                        "suggestions": [s for s in changed if s["status"] != "rejected"]}
         self.publish("cards", payload)
 
-    def _finished(self, first: bool) -> None:
+    def _finished(self, first: bool) -> bool:
+        """End a read: say so, and whether another was asked for while it ran. `reading` goes
+        false here, before the `reload` event, so the snapshot a page fetches on that event
+        already says the read is over and its Refresh button comes back."""
+        with self.lock:
+            again, self.again = self.again, False
+            self.reading = again
         self.ready.set()
         self.publish("reload", {})
         if first:
             self.on_ready(self)
+        return again
 
     def _reapply(self, cards: dict[int, dict], since: float | None = None) -> None:
         """What this session changed and GitHub hasn't confirmed is still the truth here: a
@@ -358,6 +360,9 @@ class Board:
                 # How far a read of the cards has got, while one is under way; and what the
                 # last one couldn't read.
                 "filling": self.filling,
+                # Whether a read of the whole repo is under way, before its cards start
+                # arriving as well as after.
+                "reading": self.reading,
                 "gaps": list(self.gaps),
                 "permissions": "read" if self.read_only else "write",
                 "buckets": self.buckets,
@@ -899,18 +904,27 @@ class Board:
         return self._milestone_write(lambda: gh.api(
             f"repos/{self.repo}/milestones", method="POST", body={"title": title}))
 
-    def set_due(self, number: int, day: str | None) -> dict:
-        if number not in self.milestones:
+    def fix_milestone(self, number: int, change: dict) -> dict:
+        """Rename a milestone, or change its due date or state: what the column's header
+        does. Checked as the home page's fixes are, so a bucket is never closed or renamed."""
+        with self.lock:
+            milestone = self.milestones.get(number)
+        if milestone is None:
             raise Refused(404, f"no milestone number {number}")
-        if day is not None:
-            try:
-                time.strptime(day, "%Y-%m-%d")
-            except (TypeError, ValueError):
-                raise Refused(400, f"due must be YYYY-MM-DD or null, not {day!r}")
-        self._refuse_read_only(f"set milestone {number}'s due date to {day}")
-        return self._milestone_write(lambda: gh.api(
-            f"repos/{self.repo}/milestones/{number}", method="PATCH",
-            body={"due_on": data.due_instant(day)}))
+        body = checked_fix(milestone, change, self.buckets)
+        with self.lock:
+            # GitHub answers a clash with a bare 422; say which milestone has the name.
+            clash = next((m for n, m in self.milestones.items() if n != number
+                          and m["title"].lower() == body.get("title", "").lower()), None)
+        if clash:
+            raise Refused(409, f"there is already a{' closed' if clash['state'] == 'closed' else 'n open'} "
+                               f"milestone called '{clash['title']}'")
+        said = ", ".join(f"{k} {v}" for k, v in change.items())
+        self._refuse_read_only(f"set milestone '{milestone['title']}': {said}")
+        changed = self._milestone_write(lambda: gh.api(
+            f"repos/{self.repo}/milestones/{number}", method="PATCH", body=body))
+        say(f"{self.repo}: set milestone '{milestone['title']}': {said}")
+        return changed
 
 
 def state_dir(environ=None) -> Path:
@@ -1131,6 +1145,9 @@ def checked_fix(milestone: dict, change: dict, buckets: list[str]) -> dict:
         if not isinstance(change["title"], str) or not change["title"].strip():
             raise Refused(400, "a milestone needs a title")
         body["title"] = change["title"].strip()
+        if milestone["title"] in buckets and body["title"] != milestone["title"]:
+            raise Refused(409, f"'{milestone['title']}' is a standing bucket; renaming it "
+                               "would take it out of the buckets, as closing it would")
     if "due" in change:
         if change["due"] is not None:
             try:
@@ -1367,11 +1384,8 @@ def make_handler(app: App, token: str):
                     body.get("title"), bool(body.get("reopen")))})
             if (method == "PATCH" and len(rest) == 2 and rest[0] == "milestones"
                     and rest[1].isdigit()):
-                body = self._body()
-                if "due" not in body:
-                    raise Refused(400, "send {due: 'YYYY-MM-DD'} or {due: null}")
-                return self._json(200, {"milestone": board.set_due(int(rest[1]),
-                                                                    body["due"])})
+                return self._json(200, {"milestone": board.fix_milestone(int(rest[1]),
+                                                                          self._body())})
             if method == "POST" and rest == ["refresh"]:
                 # With {issues: [N, …]}, just those cards; otherwise the whole repo.
                 numbers = self._body().get("issues")
