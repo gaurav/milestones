@@ -496,7 +496,9 @@ try {
   // --- The pages that are not a board. From the board, as a person gets there: its link home.
   await page.setViewportSize({ width: 1440, height: 900 });
   const token = await page.evaluate(() => location.hash);
-  const number = await page.$eval('.card .card-facts', (e) => /#(\d+)/.exec(e.textContent)?.[1]).catch(() => null);
+  // The number from the link alone: the facts' text runs the number into the age, so #88 updated
+  // 18 days ago reads "#8818".
+  const number = await page.$eval('.card .card-facts a', (e) => /#(\d+)/.exec(e.textContent)?.[1]).catch(() => null);
   check("the board's link home carries the token", (await page.getAttribute('.toolbar a.home', 'href')) === `/${token}`);
   await page.click('.toolbar a.home');
   await page.waitForSelector('table.milestones');
